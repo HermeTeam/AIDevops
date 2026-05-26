@@ -1193,6 +1193,44 @@ MVP считается успешным, если:
 2. **Product-led self-hosted community edition**: решение отложено; зависит от open-source core packaging, support cost и GTM strategy.
 3. **Depth of AWS-native MCP integration vs direct cloud APIs**: решение отложено; на раннем этапе приоритет за контролируемыми direct integrations и selective interoperability с AWS-native MCP servers там, где это даёт выигрыш в скорости интеграции без потери governance.
 
+### 26.3. Product Owner review: вопросы на полноту BRD
+
+Ниже перечислены вопросы, которые остаются важными для повышения полноты документа перед переходом к PRD, solution design и delivery planning.
+
+1. **Document governance**: кто является document owner, кто approvers, каков review cadence и как ведётся version history?
+2. **Product boundary**: какие возможности являются core product, а какие — attached modules или future extensions? Нужно явно разделить MCP gateway, cloud governance, IaC planning, billing layer и open-source core.
+3. **Primary user journeys**: какие end-to-end user flows считаются каноническими для MVP: onboarding, connect AWS, connect MCP client, architecture request, PR review, approval, billing top-up, restricted mode?
+4. **Roles and permissions model**: какие роли обязательны для MVP и early enterprise: Org Owner, Workspace Admin, Developer, Security Reviewer, Finance Admin, Auditor, External Agent?
+5. **Data governance**: какие данные считаются sensitive, что именно хранится, что редактируется/redacted, какие правила retention/deletion/export действуют для prompts, tool outputs, cloud metadata и billing data?
+6. **LLM operating model**: может ли organization ограничивать доступные intent-routing models, нужен ли fallback model, каковы правила деградации при model/provider outage?
+7. **Billing operations policy**: какие действуют правила failed payment, grace period, dunning, refund policy, chargeback policy, minimum top-up и balance depletion behavior?
+8. **Client integration requirements**: что именно должен делать one-call onboarding script, какие платформы поддерживаются, как выполняется rollback/uninstall и как хранится auth configuration?
+9. **KPI definitions**: как формально считаются tool selection precision, successful plan generation rate, false dangerous tool exposure, active agents и average time to first useful result?
+10. **Dashboard scope**: какие обязательные представления нужны в admin UI для MVP: session explorer, audit explorer, policy view, billing dashboard, approval queue, connected accounts?
+11. **Support model**: какие support channels и response expectations будут у Free/Starter/Team/Business/Enterprise планов?
+12. **Phase gates**: какие phase exit criteria определяют завершение MVP, Beta, Commercial Launch и Enterprise phases?
+
+### 26.4. Product Owner review: предложения по усилению BRD
+
+1. **Добавить раздел Document Governance** в начало BRD: owner, approvers, version history, review schedule, status model.
+2. **Добавить раздел Product Boundaries and Non-Goals**: зафиксировать core product, attached capabilities и explicit non-goals для MVP и первого commercial release.
+3. **Добавить раздел Primary User Journeys** с 5–7 каноническими end-to-end сценариями.
+4. **Добавить Roles & Permissions Matrix** с правами по ролям на cloud accounts, policies, approvals, billing, audit exports и MCP client access.
+5. **Добавить Data Governance and Privacy Model**: data classes, storage policy, redaction policy, deletion/export requests, no-training/BYO-model assumptions.
+6. **Добавить LLM Selection and Routing Policy**: default model, allowed model set, org-level restrictions, fallback rules, outage behavior, cost guardrails.
+7. **Добавить Client Integration Requirements**: supported environments, one-call setup scope, config update behavior, uninstall flow, compatibility matrix.
+8. **Добавить Billing Operations Policy**: dunning, grace period, credit limits, invoice terms, trial conversion rules, tax handling assumptions.
+9. **Добавить KPI Definitions Appendix**: единые формулы и правила измерения product/business metrics.
+10. **Добавить Phase Exit Criteria** в roadmap или отдельный раздел Program Governance.
+11. **Добавить Admin UI Scope**: обязательные dashboard surfaces и минимальные views для MVP.
+12. **Добавить Support and SLA Model** для платных и enterprise клиентов.
+
+### 26.5. Product Owner review: замечания по консистентности
+
+1. **Apply vs plan-only**: в ранних разделах местами сохраняется широкий язык про `apply-with-approval`, тогда как later decisions фиксируют no cloud apply in first commercial release. Это нужно унифицировать во всех sections.
+2. **IaC engines wording**: в ранних формулировках ещё встречается широкое перечисление Terraform/CDK/Pulumi/OpenTofu; после принятого решения предпочтительнее везде использовать Terraform/OpenTofu first, CDK/Pulumi future.
+3. **Compliance framing**: документ говорит о compliance checks и future compliance packs, но enterprise baseline formally deferred. Желательно явно различать security review в MVP и formal compliance automation в later enterprise phases.
+
 ---
 
 ## 27. Glossary
