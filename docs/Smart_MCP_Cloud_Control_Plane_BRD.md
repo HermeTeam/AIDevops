@@ -458,6 +458,8 @@ MVP фокусируется на AWS-first, но архитектура дол�
 | FR-004 | Система должна поддерживать structured output для tool results. | Must |
 | FR-005 | Система должна уметь уведомлять client о смене tool list, если это поддерживается client/protocol mode. | Should |
 | FR-006 | Система должна поддерживать несколько MCP clients: Claude Desktop/Code-like clients, Cursor-like IDE, VS Code/Copilot-compatible workflows, custom agents. | Should |
+| FR-007 | Система должна предоставлять one-call onboarding script для первичной интеграции с Claude Code, Cursor и VS Code. | Must |
+| FR-008 | Система должна предоставлять текстовый integration guideline и reference flow для custom SDK клиентов. | Must |
 
 ### 11.2. Tool Registry
 
@@ -479,6 +481,9 @@ MVP фокусируется на AWS-first, но архитектура дол�
 | FR-022 | Система должна определять, нужен ли clarification до выбора tools. | Must |
 | FR-023 | Система должна возвращать confidence score intent classification. | Should |
 | FR-024 | При низкой уверенности система должна выдавать уточняющие вопросы. | Should |
+| FR-025 | Система должна использовать системно-сконфигурированный список моделей для intent classification и routing assistance, доступный пользователю для выбора. | Must |
+| FR-026 | MVP должен поддерживать модели одного ценового диапазона, включая Qwen 3++, Deepseek 4, GLM и эквиваленты, с Qwen как значением по умолчанию. | Must |
+| FR-027 | Система не должна требовать от клиента собственную модель для intent classification в MVP и early commercial stage. | Must |
 
 ### 11.4. Smart Tool Router
 
@@ -513,6 +518,7 @@ MVP фокусируется на AWS-first, но архитектура дол�
 | FR-054 | P1/P2 должен добавить Google Cloud connector. | Should |
 | FR-055 | Система должна использовать least-privilege cloud credentials. | Must |
 | FR-056 | Система не должна хранить long-lived cloud secrets в plaintext. | Must |
+| FR-057 | В первом commercial release система не должна выполнять cloud apply и direct mutating provisioning actions. | Must |
 
 ### 11.7. IaC Generation and Validation
 
@@ -525,6 +531,7 @@ MVP фокусируется на AWS-first, но архитектура дол�
 | FR-064 | Система должна создавать diagram или diagram spec. | Should |
 | FR-065 | Система должна поддерживать PR-based workflow в GitHub. | Should |
 | FR-066 | Система должна поддерживать CDK/Pulumi exporters в следующих релизах. | Could |
+| FR-067 | MVP и первый commercial release должны поддерживать только Terraform/OpenTofu как основные IaC engines. | Must |
 
 ### 11.8. Cost Estimation
 
@@ -802,7 +809,8 @@ Smart MCP Gateway
 - Terraform/OpenTofu;
 - Slack notifications for approvals (optional);
 - payment provider for subscriptions and balance top-ups: Stripe first, Paddle/CloudPayments/YooKassa depending on target geography;
-- Claude/Cursor/VS Code-compatible MCP clients where possible.
+- one-call integration script for Claude Code, Cursor and VS Code;
+- text guideline and reference flow for custom SDK integration.
 
 ### 16.2. Future Integrations
 
@@ -816,7 +824,8 @@ Smart MCP Gateway
 - SIEM/log sinks;
 - SSO/SAML/OIDC;
 - Vault/Secrets Manager;
-- enterprise billing systems: NetSuite, QuickBooks, Xero, Chargebee, Recurly.
+- enterprise billing systems: NetSuite, QuickBooks, Xero, Chargebee, Recurly;
+- deeper AWS-native MCP server interoperability.
 
 ---
 
@@ -828,17 +837,20 @@ Smart MCP Gateway
 2. Smart Tool Router.
 3. Dynamic Tool Capsule.
 4. Read-only + plan-only modes.
-5. Terraform generation for 3 templates:
+5. One-call onboarding scripts for Claude Code, Cursor and VS Code.
+6. Text guideline for custom SDK integration.
+7. Terraform generation for 3 templates:
    - SaaS web app;
    - AI backend;
    - media upload app.
-6. Cost estimate.
-7. Security review.
-8. Audit dashboard.
-9. Approval for mutating actions.
-10. GitHub PR output.
-11. Basic billing dashboard with current plan, balance, usage and payment status.
-12. Payment provider integration for paid plan activation and balance top-up.
+8. Cost estimate.
+9. Security review.
+10. Audit dashboard.
+11. Approval for mutating actions.
+12. GitHub PR output.
+13. Basic billing dashboard with current plan, balance, usage and payment status.
+14. Payment provider integration for paid plan activation and balance top-up.
+15. System-configured intent model selection with Qwen as default.
 
 ### 17.2. MVP Templates
 
@@ -961,6 +973,12 @@ Smart MCP Cloud Control Plane должен поддерживать гибрид
 
 > “Connect your AWS account and GitHub repo. Ask your AI agent to design or review infrastructure. Get Terraform, cost estimate, security review and rollback plan — without giving the agent unrestricted AWS access.”
 
+Дополнительный GTM-акцент:
+
+- one-call setup для Claude Code, Cursor и VS Code снижает friction первой интеграции;
+- custom SDK guideline даёт путь для platform teams и AI product teams с собственными агентами;
+- open-source core повышает доверие developer audience и упрощает early adoption.
+
 ### 19.3. Distribution Channels
 
 - GitHub App / GitHub Marketplace;
@@ -1072,12 +1090,15 @@ Smart MCP Cloud Control Plane должен отличаться:
 - MCP gateway;
 - tool registry;
 - intent classifier;
+- system-configured intent model selection with Qwen default and optional Qwen 3++ / Deepseek 4 / GLM class alternatives;
 - tool router;
 - AWS connector read-only;
 - Terraform generation;
 - cost/security summary;
 - audit log;
 - dashboard;
+- one-call onboarding scripts for Claude Code, Cursor and VS Code;
+- custom SDK integration guideline;
 - GitHub PR output.
 
 ### Phase 2: Beta
@@ -1098,6 +1119,8 @@ Smart MCP Cloud Control Plane должен отличаться:
 - self-serve onboarding;
 - billing;
 - logs/analytics;
+- no cloud apply in first commercial release; plan/review/PR-first workflow only;
+- open-source core launch for developer trust and distribution;
 - support flows.
 
 ### Phase 4: Multicloud Expansion
@@ -1114,7 +1137,7 @@ Smart MCP Cloud Control Plane должен отличаться:
 - private deployment;
 - SIEM integration;
 - advanced RBAC;
-- compliance packs;
+- compliance packs after separate baseline decision;
 - customer-managed keys;
 - BYO model;
 - agent-to-agent specialist workflows.
@@ -1146,19 +1169,29 @@ MVP считается успешным, если:
 4. Small teams нуждаются в безопасной DevOps-автоматизации больше, чем в generic MCP gateway.
 5. Enterprise adoption потребует self-hosted/VPC, audit, RBAC и approvals.
 6. В первые 12 месяцев продукт должен быть AWS-first, а не пытаться достичь полного multicloud parity.
+7. Primary user onboarding должен происходить через one-call setup для Claude Code, Cursor и VS Code, а не через custom integration first.
+8. Intent classification должен использовать системно-сконфигурированные модели в одном ценовом диапазоне, с Qwen как default choice.
+9. Первый commercial release должен оставаться plan/review-first и не включать cloud apply.
+10. Terraform/OpenTofu достаточно для MVP и первого commercial release; CDK/Pulumi откладываются.
+11. Open-source core увеличит доверие и adoption среди developer audience.
 
 ---
 
-## 26. Open Questions
+## 26. Decisions and Deferred Questions
 
-1. Какой первый MCP client выбрать как primary integration: Claude Code, Cursor, VS Code, custom SDK?
-2. Использовать ли собственный LLM для intent classification или MCP sampling / customer model?
-3. Делать ли cloud apply вообще в первом commercial release?
-4. Какие IaC engines поддерживать первыми: Terraform/OpenTofu only или сразу CDK/Pulumi?
-5. Какой минимальный compliance baseline нужен для enterprise beta?
-6. Нужен ли open-source core для доверия developer audience?
-7. Делать ли product-led self-hosted community edition?
-8. Как глубоко интегрироваться с AWS-native MCP servers вместо прямых cloud APIs?
+### 26.1. Принятые решения
+
+1. **Primary MCP integration approach**: продукт должен предоставить one-call integration script для Claude Code, Cursor и VS Code, а также текстовый guideline для custom SDK. Это означает multi-client-first onboarding вместо выбора одного-единственного primary client.
+2. **Intent classification model strategy**: используется системно-сконфигурированный список моделей одного ценового диапазона. Пользователь может выбрать модель из доступного списка, включая Qwen 3++, Deepseek 4, GLM и аналогичные варианты. Значение по умолчанию — Qwen.
+3. **Cloud apply in first commercial release**: нет. Первый commercial release остаётся plan-only / review-first / PR-first.
+4. **Initial IaC engines**: только Terraform/OpenTofu. CDK/Pulumi — последующие этапы.
+5. **Open-source core**: да. Open-source core нужен для доверия developer audience, adoption и distribution.
+
+### 26.2. Отложенные вопросы
+
+1. **Minimal compliance baseline for enterprise beta**: отложить до enterprise discovery и pilot conversations.
+2. **Product-led self-hosted community edition**: решение отложено; зависит от open-source core packaging, support cost и GTM strategy.
+3. **Depth of AWS-native MCP integration vs direct cloud APIs**: решение отложено; на раннем этапе приоритет за контролируемыми direct integrations и selective interoperability с AWS-native MCP servers там, где это даёт выигрыш в скорости интеграции без потери governance.
 
 ---
 
