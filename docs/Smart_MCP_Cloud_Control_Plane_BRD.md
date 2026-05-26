@@ -586,6 +586,16 @@ MVP фокусируется на AWS-first, но архитектура дол�
 | FR-121 | Система должна считать active agents, tool calls, cloud accounts, audit retention, policy packs. | Should |
 | FR-122 | Система должна поддерживать free/trial/team/business/enterprise plans. | Should |
 | FR-123 | Система должна поддерживать enterprise invoices/custom contracts в будущем. | Could |
+| FR-124 | Система должна поддерживать интеграцию с платежными провайдерами для self-serve оплаты подписок и пополнения баланса. | Must |
+| FR-125 | Система должна вести баланс организации и/или workspace в денежных единицах и/или внутренних usage credits. | Must |
+| FR-126 | Система должна поддерживать ledger всех финансовых операций: пополнение, списание, refund, adjustment, bonus credits, expiration. | Must |
+| FR-127 | Система должна списывать usage-based costs за billable events: tool calls, LLM routing tokens, IaC/security/cost reports, premium policy packs и extended audit retention. | Must |
+| FR-128 | Система должна блокировать или переводить в restricted mode платные действия при недостаточном балансе согласно billing policy. | Must |
+| FR-129 | Система должна поддерживать payment webhooks и идемпотентную обработку событий оплаты. | Must |
+| FR-130 | Пользователь/admin должен видеть текущий баланс, историю операций, прогноз расхода и предупреждения о низком балансе. | Must |
+| FR-131 | Система должна поддерживать auto top-up, spending limits и budget alerts. | Should |
+| FR-132 | Система должна поддерживать invoices, receipts, tax/VAT metadata и export billing data для бухгалтерии. | Should |
+| FR-133 | Система должна поддерживать manual balance adjustments для enterprise/custom contracts с audit trail. | Could |
 
 ---
 
@@ -665,6 +675,11 @@ MVP фокусируется на AWS-first, но архитектура дол�
 8. Любая операция, создающая public endpoint, требует approval.
 9. Любое изменение IAM policy требует approval.
 10. Tool descriptions должны быть минимальными и context-efficient.
+11. Все billable events должны проверять доступный баланс или активную подписку до выполнения платного действия.
+12. При недостаточном балансе система должна разрешать только free/read-only действия, просмотр billing dashboard и пополнение баланса.
+13. Все платежные webhook events должны обрабатываться идемпотентно и записываться в финансовый audit trail.
+14. Списание средств или credits должно происходить только после успешного выполнения billable operation или по заранее описанному pricing rule.
+15. Пользователь должен получать предупреждения при достижении 80% budget/spending limit и при снижении баланса ниже заданного порога.
 
 ### 13.2. Risk Levels
 
@@ -710,6 +725,8 @@ Smart MCP Gateway
     +-- Cost Engine
     +-- Security Engine
     +-- Approval Service
+    +-- Billing / Balance Service
+    +-- Payment Provider Integrations
     +-- Dashboard / Admin UI
 ```
 
@@ -726,7 +743,8 @@ Smart MCP Gateway
 8. Agent calls tools
 9. Tool results are distilled into structured outputs
 10. Mutating actions require approval
-11. Every event is recorded in audit log
+11. Billable actions check subscription, balance and spending limits
+12. Every event is recorded in audit log
 ```
 
 ---
@@ -752,6 +770,13 @@ Smart MCP Gateway
 | Cost Estimate | оценка стоимости |
 | Security Finding | риск/нарушение |
 | Architecture Decision Record | объяснение архитектурного решения |
+| Subscription | активный тарифный план организации |
+| Balance Account | баланс организации/workspace в валюте или usage credits |
+| Ledger Transaction | неизменяемая запись финансового движения: charge, credit, refund, adjustment |
+| Payment Method | привязанный способ оплаты через платежного провайдера |
+| Payment Event | событие от платежной системы: payment succeeded/failed, chargeback, refund, subscription updated |
+| Invoice / Receipt | счет, чек или бухгалтерский документ для оплаты и отчетности |
+| Spending Limit | лимит расходов по организации, workspace, агенту или периоду |
 
 ### 15.2. Data Retention
 
@@ -762,6 +787,9 @@ Smart MCP Gateway
 | IaC artifacts | 30 дней | 12 месяцев | custom |
 | Cost/security reports | 30 дней | 12 месяцев | custom |
 | Raw cloud API outputs | минимально | configurable | customer-controlled |
+| Billing ledger | 3–7 лет или по требованиям юрисдикции | 3–7 лет | custom/legal requirement |
+| Payment provider events | 12 месяцев | 3–7 лет | custom/legal requirement |
+| Invoices/receipts | по налоговым требованиям | по налоговым требованиям | по налоговым требованиям |
 
 ---
 
@@ -773,6 +801,7 @@ Smart MCP Gateway
 - GitHub repo/PR integration;
 - Terraform/OpenTofu;
 - Slack notifications for approvals (optional);
+- payment provider for subscriptions and balance top-ups: Stripe first, Paddle/CloudPayments/YooKassa depending on target geography;
 - Claude/Cursor/VS Code-compatible MCP clients where possible.
 
 ### 16.2. Future Integrations
@@ -786,7 +815,8 @@ Smart MCP Gateway
 - Datadog/New Relic/Grafana;
 - SIEM/log sinks;
 - SSO/SAML/OIDC;
-- Vault/Secrets Manager.
+- Vault/Secrets Manager;
+- enterprise billing systems: NetSuite, QuickBooks, Xero, Chargebee, Recurly.
 
 ---
 
@@ -807,6 +837,8 @@ Smart MCP Gateway
 8. Audit dashboard.
 9. Approval for mutating actions.
 10. GitHub PR output.
+11. Basic billing dashboard with current plan, balance, usage and payment status.
+12. Payment provider integration for paid plan activation and balance top-up.
 
 ### 17.2. MVP Templates
 
@@ -865,13 +897,47 @@ Smart MCP Gateway
 - number of active agents;
 - number of tool calls;
 - number of Tool Capsules;
-- tokens spent by SmartMCP LLM in smart router and it's  price
+- tokens spent by SmartMCP LLM in smart router and its price;
 - audit retention;
 - policy packs;
 - IaC/security/cost reports;
+- balance top-ups and prepaid usage credits;
+- overage charges above included plan limits;
+- auto top-up threshold and spending limits;
 - self-hosted/VPC deployment.
 
-### 18.3. Value-based Justification
+### 18.3. Payment and Balance Model
+
+Smart MCP Cloud Control Plane должен поддерживать гибридную модель монетизации: subscription plan + usage-based balance. Подписка открывает доступ к product tier, лимитам и enterprise features, а баланс используется для переменных затрат: LLM routing, intensive IaC/security/cost reports, premium policy packs, extended audit retention и overage usage.
+
+Ключевые требования к платежной модели:
+
+1. **Payment providers**: Stripe как основной международный провайдер для MVP; Paddle, CloudPayments или YooKassa как возможные альтернативы для отдельных рынков.
+2. **Balance account**: баланс хранится на уровне organization, с возможностью в будущем добавить workspace-level sub-balances.
+3. **Usage credits**: продукт может использовать внутренние credits для упрощения списаний и промо-кампаний, но пользователь должен видеть понятный денежный эквивалент.
+4. **Ledger-first accounting**: каждое изменение баланса записывается как неизменяемая ledger transaction.
+5. **Prepaid usage**: пользователь может пополнить баланс вручную или включить auto top-up.
+6. **Postpaid enterprise**: Business/Enterprise клиенты могут работать по invoice/custom contract с кредитным лимитом.
+7. **Negative balance policy**: при отрицательном балансе система переводит workspace в restricted mode, кроме enterprise accounts с approved credit limit.
+8. **Billing transparency**: dashboard должен показывать текущий баланс, forecast до конца billing period, breakdown расходов по агентам/tools/workspaces и историю платежей.
+9. **Refunds and chargebacks**: refund/chargeback события должны корректировать ledger и при необходимости ограничивать доступ.
+10. **Tax and invoices**: система должна хранить billing profile, tax/VAT metadata, invoices и receipts через платежного провайдера или собственный billing layer.
+
+### 18.4. Billable Events
+
+| Event | Charging model | Notes |
+|---|---|---|
+| Smart router LLM tokens | usage-based | списание по фактической стоимости модели + margin |
+| Tool Capsule creation | included quota + overage | бесплатный лимит зависит от плана |
+| Tool calls | included quota + overage | read-only calls могут иметь больший free allowance |
+| IaC generation report | per report / included quota | зависит от сложности template |
+| Security review report | per report / included quota | premium checks могут быть paid |
+| Cost estimation report | per report / included quota | advanced provider calculator integrations могут быть paid |
+| Extended audit retention | subscription add-on | хранение сверх лимита плана |
+| Policy packs | subscription add-on | SOC2/HIPAA/PCI-like packs |
+| Enterprise self-hosted support | contract | invoice/custom billing |
+
+### 18.5. Value-based Justification
 
 Для small SaaS команда может тратить $100k–160k/year на cloud DevOps burden с учётом DevOps-времени, инструментов, консультаций и cloud waste. Если продукт экономит $30k–70k/year, тариф $199–499/month легко окупается.
 
