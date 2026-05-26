@@ -334,7 +334,14 @@ The following behaviors are implied by the BRD but not fully specified for imple
 
 ## 10. UX / Design Considerations
 
-The product experience should optimize for low-friction onboarding and high-trust infrastructure review.
+The product experience should optimize for low‑friction onboarding and high‑trust infrastructure review. The web application must deliver an intuitive, dashboard‑style interface comparable to Spot.io and other leading FinOps platforms. Key characteristics include:
+- **Unified Cost & Security Dashboard**: Real‑time visualizations of cost breakdowns, security posture, and compliance status across cloud resources.
+- **Interactive Drill‑Downs**: Users can click on high‑cost or high‑risk items to view detailed recommendations, historical trends, and remediation steps.
+- **Policy & Tool Visibility**: Clear display of which tools are exposed, hidden, or restricted by policy, with inline explanations.
+- **Onboarding Wizard**: Guided, step‑by‑step flow for connecting AWS accounts and configuring MCP clients, minimizing setup friction.
+- **Role‑Based Views**: Tailored dashboards for founders, CTOs, platform engineers, and security teams, ensuring relevant information is front‑and‑center.
+- **Export & Share**: Ability to export reports (PDF/CSV) and share dashboard snapshots with stakeholders.
+These elements together enable users to quickly assess cost, security, and compliance at a glance while maintaining confidence in the platform’s governance controls.
 
 ### 10.1. UX Priorities
 
