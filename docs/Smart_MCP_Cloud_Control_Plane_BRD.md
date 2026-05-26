@@ -13,11 +13,11 @@
 
 ## 1. Executive Summary
 
-**Smart MCP Cloud Control Plane** — это безопасный интеллектуальный слой между AI-агентами и облачной инфраструктурой AWS, Azure и Google Cloud. Продукт позволяет AI-агентам работать с cloud-инструментами не напрямую и не через полный список сотен опасных API, а через **контекстно отобранный, ограниченный и проверяемый набор инструментов**, соответствующий конкретной задаче, правам пользователя и политике организации.
+**Smart MCP Cloud Control Plane** — это безопасный интеллектуальный слой между AI-агентами и облачной инфраструктурой AWS, Azure, Google Cloud, Digital Ocean, Alibaba, Hetzner и других. Продукт позволяет AI-агентам работать с cloud-инструментами не напрямую и не через полный список сотен (в том числе небезопасных для неопытного пользователя) API, а через **контекстно отобранный, ограниченный и проверяемый набор инструментов**, соответствующий конкретной задаче, правам пользователя и политике организации.
 
 Ключевая идея:
 
-> AI-агенту не нужно видеть весь AWS/Azure/GCP API. Ему нужно получить только те инструменты, которые релевантны текущей задаче, безопасны в текущем режиме доступа и соответствуют политике компании.
+> AI-агенту пользователя, желающего задеплоить свой код в облако не нужно видеть весь AWS/Azure/GCP API. Ему нужно получить только те инструменты, которые релевантны текущей задаче, безопасны в текущем режиме доступа и соответствуют политике компании.
 
 Продукт решает три связанные проблемы:
 
@@ -28,9 +28,9 @@
 Smart MCP Cloud Control Plane работает как **умный MCP-брокер и policy-aware gateway**:
 
 - анализирует внешний запрос пользователя или AI-агента;
-- определяет намерение: architecture, deploy, audit, troubleshoot, cost optimization, migration;
+- определяет намерение: architecture, deploy, audit, troubleshoot, cost optimization, migration   и другие;
 - выбирает минимальный релевантный набор cloud/IaC/security/cost tools;
-- скрывает нерелевантные и опасные инструменты;
+- скрывает нерелевантные и "опасные"  инструменты;
 - применяет режим доступа: read-only, plan-only, review, apply-with-approval;
 - генерирует Terraform/CDK/Pulumi/OpenTofu;
 - выполняет cost/security/compliance checks;
@@ -89,7 +89,7 @@ Smart MCP Cloud Control Plane переносит эту идею в cloud infras
 Продукт должен стать:
 
 - **MCP broker** для AWS/Azure/GCP/IaC/FinOps/Security tools;
-- **умным tool router**, который подбирает инструменты под задачу;
+- **smart tool router**, c llm (через openrouter) который подбирает инструменты под задачу;
 - **security boundary** между агентом и реальными cloud credentials;
 - **audit/control layer** для enterprise adoption of AI agents;
 - **DevOps copilot infrastructure layer** для small teams, которым нужен безопасный AWS/Azure/GCP запуск без полноценной platform team.
@@ -177,7 +177,7 @@ MVP фокусируется на AWS-first, но архитектура дол�
      - deployment plan.
 
 4. **Smart Tool Router**
-   - semantic + keyword tool search;
+   - semantic + keyword tool + intent-based semantic search;
    - top-K selection;
    - policy filtering;
    - risk filtering;
@@ -186,14 +186,15 @@ MVP фокусируется на AWS-first, но архитектура дол�
 5. **Virtual MCP Session / Tool Capsule**
    - временный session-specific MCP surface;
    - агент видит только нужные tools;
-   - опасные tools hidden by default.
+   - опасные tools hidden by default user policy.
 
 6. **AWS integration**
-   - read-only discovery;
+   - read-only discovery first;
    - планирование архитектуры;
    - IaC generation;
    - CloudFormation/Terraform schema-aware support;
-   - initial support for ECS/Fargate, RDS, S3, CloudFront, IAM, VPC, CloudWatch.
+   - initial support for ECS/Fargate, RDS, S3, CloudFront, IAM, VPC, CloudWatch
+   - implementation after user's confirm.
 
 7. **IaC generation**
    - Terraform/OpenTofu first;
@@ -536,7 +537,7 @@ MVP фокусируется на AWS-first, но архитектура дол�
 | FR-074 | Система должна предупреждать о типовых cost traps: NAT Gateway, data transfer, overprovisioned DB, idle resources. | Should |
 
 ### 11.9. Security and Compliance Review
-
+ 
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-080 | Система должна классифицировать tools по risk level. | Must |
@@ -562,9 +563,10 @@ MVP фокусируется на AWS-first, но архитектура дол�
 |---|---|---|
 | FR-100 | Система должна логировать каждый запрос, выбранные tools и tool calls. | Must |
 | FR-101 | Audit log должен включать agent identity, user identity, org, cloud account, input, output summary. | Must |
-| FR-102 | Audit log должен быть exportable. | Should |
+| FR-102 | Audit log должен  быть экспртируемым в стандартах SIEM. | Should |
 | FR-103 | Система должна отображать metrics: tool selection accuracy, tool usage, blocked operations, cost warnings. | Must |
 | FR-104 | Система должна поддерживать integration with SIEM/log sinks в enterprise версии. | Could |
+| FR-105 | Система НЕ должна сохранять в логах  credentials клиентов. | Must |
 
 ### 11.12. Admin and Organization Management
 
@@ -572,7 +574,7 @@ MVP фокусируется на AWS-first, но архитектура дол�
 |---|---|---|
 | FR-110 | Система должна поддерживать organizations/workspaces. | Must |
 | FR-111 | Система должна поддерживать users/roles. | Must |
-| FR-112 | Система должна поддерживать RBAC. | Must |
+| FR-112 | Система должна поддерживать RBAC на инструменты по их типам. | Must |
 | FR-113 | Система должна поддерживать SSO/SAML/OIDC в enterprise версии. | Should |
 | FR-114 | Admin должен управлять connected cloud accounts, policies, tokens, sessions. | Must |
 
@@ -863,6 +865,7 @@ Smart MCP Gateway
 - number of active agents;
 - number of tool calls;
 - number of Tool Capsules;
+- tokens spent by SmartMCP LLM in smart router and it's  price
 - audit retention;
 - policy packs;
 - IaC/security/cost reports;
