@@ -257,7 +257,7 @@ MVP фокусируется на AWS-first, но архитектура дол�
 
 | Группа | Интерес |
 |---|---|
-| Founders / CTO small teams | быстро и безопасно запустить cloud infra без найма DevOps |
+| SoloFounders / CTO small teams | быстро и безопасно запустить cloud infra без найма DevOps |
 | DevOps / Platform engineers | уменьшить ручную рутину, стандартизировать IaC, снизить риск AI-agent actions |
 | Security engineers | контролировать доступ агентов, approval, audit, IAM/network/security policies |
 | FinOps / CFO | снизить waste, видеть cost impact до изменений |
