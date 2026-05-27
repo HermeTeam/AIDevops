@@ -35,6 +35,10 @@ MVP и первый commercial release имеют следующие техни�
 
 Система не является replacement для Terraform Cloud, полноценной FinOps platform, CSPM, SIEM, AIOps или managed incident response platform. Для MVP она оркестрирует planning, review, PR, cost/security summaries и agent governance.
 
+Backend framework - FastAPI, Python 3.14, 
+DB - MongoDB + Atlas 
+Frontend framework assistant-ui 
+
 ---
 
 ## 3. Purpose and Scope
