@@ -1,0 +1,12 @@
+services:
+  mongodb:
+    image: mongodb/mongodb-atlas-local:8.0.22
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: smart-mcp
+    volumes:
+      - mongo-data:/data/db
+
+volumes:
+  mongo-data:

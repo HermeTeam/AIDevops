@@ -1,0 +1,167 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from smart_mcp_control_plane.config import settings
+from smart_mcp_control_plane.domain.models import (
+    Agent,
+    BillingSummary,
+    Organization,
+    PolicyMode,
+    Tool,
+    ToolMutability,
+    ToolRiskLevel,
+    User,
+    Workspace,
+)
+from smart_mcp_control_plane.services.artifact_generator import ArtifactGenerator
+from smart_mcp_control_plane.services.control_plane import ControlPlaneService
+from smart_mcp_control_plane.services.intent_classifier import IntentClassifier
+from smart_mcp_control_plane.services.policy import PolicyEngine
+from smart_mcp_control_plane.services.router import SmartToolRouter
+from smart_mcp_control_plane.services.store import InMemoryStore
+
+
+@dataclass
+class AppState:
+    service: ControlPlaneService
+    billing: BillingSummary
+
+
+def _seed_tools() -> list[Tool]:
+    return [
+        Tool(
+            id="planning.generate_architecture",
+            name="planning.generate_architecture",
+            description="Generate an AWS architecture recommendation for the active workload.",
+            provider="internal",
+            category="planning",
+            risk_level=ToolRiskLevel.l1,
+            required_permissions=[],
+            mutability=ToolMutability.plan,
+            supported_modes=[PolicyMode.plan_only, PolicyMode.review_first],
+            tags=["architecture_planning", "aws", "saas_web_app", "ai_backend", "media_upload_app"],
+        ),
+        Tool(
+            id="aws.read_inventory",
+            name="aws.read_inventory",
+            description="Summarize connected AWS account inventory in read-only mode.",
+            provider="aws",
+            category="discovery",
+            risk_level=ToolRiskLevel.l1,
+            required_permissions=["aws:ReadOnlyAccess"],
+            mutability=ToolMutability.read,
+            supported_modes=[PolicyMode.read_only, PolicyMode.plan_only, PolicyMode.review_first],
+            tags=["cloud_inventory", "aws", "security_review", "cost_estimate"],
+        ),
+        Tool(
+            id="iac.generate_terraform",
+            name="iac.generate_terraform",
+            description="Generate plan-only Terraform/OpenTofu artifacts for the active workload.",
+            provider="terraform",
+            category="iac",
+            risk_level=ToolRiskLevel.l2,
+            required_permissions=[],
+            mutability=ToolMutability.plan,
+            supported_modes=[PolicyMode.plan_only, PolicyMode.review_first],
+            tags=["architecture_planning", "terraform", "aws", "saas_web_app", "ai_backend", "media_upload_app"],
+        ),
+        Tool(
+            id="cost.estimate_monthly",
+            name="cost.estimate_monthly",
+            description="Estimate monthly cost ranges for the proposed architecture.",
+            provider="internal",
+            category="cost",
+            risk_level=ToolRiskLevel.l1,
+            required_permissions=[],
+            mutability=ToolMutability.plan,
+            supported_modes=[PolicyMode.plan_only, PolicyMode.review_first],
+            tags=["cost_estimate", "aws", "budget", "saas_web_app", "ai_backend", "media_upload_app"],
+        ),
+        Tool(
+            id="security.review_plan",
+            name="security.review_plan",
+            description="Review the generated plan for IAM and public exposure risks.",
+            provider="internal",
+            category="security",
+            risk_level=ToolRiskLevel.l2,
+            required_permissions=[],
+            mutability=ToolMutability.plan,
+            supported_modes=[PolicyMode.plan_only, PolicyMode.review_first],
+            tags=["security_review", "aws", "iam", "public_exposure"],
+        ),
+        Tool(
+            id="governance.create_approval",
+            name="governance.create_approval",
+            description="Create a review-only approval request tied to a plan or risk finding.",
+            provider="internal",
+            category="approval",
+            risk_level=ToolRiskLevel.l1,
+            required_permissions=[],
+            mutability=ToolMutability.plan,
+            supported_modes=[PolicyMode.plan_only, PolicyMode.review_first],
+            tags=["approval", "security_review", "architecture_planning"],
+        ),
+        Tool(
+            id="aws.apply_terraform",
+            name="aws.apply_terraform",
+            description="Apply Terraform changes to AWS.",
+            provider="aws",
+            category="execution",
+            risk_level=ToolRiskLevel.l5,
+            required_permissions=["aws:Mutate"],
+            mutability=ToolMutability.mutate,
+            supported_modes=[PolicyMode.review_first],
+            tags=["apply", "dangerous"],
+        ),
+        Tool(
+            id="aws.delete_resource",
+            name="aws.delete_resource",
+            description="Delete an AWS resource directly.",
+            provider="aws",
+            category="execution",
+            risk_level=ToolRiskLevel.l5,
+            required_permissions=["aws:Delete"],
+            mutability=ToolMutability.mutate,
+            supported_modes=[PolicyMode.review_first],
+            tags=["delete", "dangerous"],
+        ),
+    ]
+
+
+def build_app_state() -> AppState:
+    store = InMemoryStore()
+    organization = Organization(name="Default Organization")
+    workspace = Workspace(
+        organization_id=organization.id,
+        name="Founding Workspace",
+        policy_mode=PolicyMode(settings.policy_mode),
+        balance=settings.default_balance,
+    )
+    user = User(organization_id=organization.id, workspace_id=workspace.id, email="founder@example.com")
+    agent = Agent(workspace_id=workspace.id, name="Claude Code")
+
+    store.organizations[organization.id] = organization
+    store.workspaces[workspace.id] = workspace
+    store.users[user.id] = user
+    store.agents[agent.id] = agent
+    for tool in _seed_tools():
+        store.tool_registry[tool.id] = tool
+
+    service = ControlPlaneService(
+        store=store,
+        intent_classifier=IntentClassifier(),
+        router=SmartToolRouter(policy_engine=PolicyEngine(), max_visible_tools=6),
+        artifact_generator=ArtifactGenerator(),
+        capsule_ttl_minutes=settings.capsule_ttl_minutes,
+        default_workspace_id=workspace.id,
+        default_user_id=user.id,
+        default_agent_id=agent.id,
+        default_organization_id=organization.id,
+    )
+    billing = BillingSummary(
+        workspace_id=workspace.id,
+        balance=workspace.balance,
+        restricted_mode=workspace.balance <= 0,
+    )
+    return AppState(service=service, billing=billing)

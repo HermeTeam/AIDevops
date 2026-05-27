@@ -1,0 +1,240 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from enum import Enum
+from typing import Any
+from uuid import uuid4
+
+from pydantic import BaseModel, Field
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+class PolicyMode(str, Enum):
+    read_only = "read_only"
+    plan_only = "plan_only"
+    review_first = "review_first"
+
+
+class ToolRiskLevel(str, Enum):
+    l0 = "L0"
+    l1 = "L1"
+    l2 = "L2"
+    l3 = "L3"
+    l4 = "L4"
+    l5 = "L5"
+
+
+class ToolMutability(str, Enum):
+    read = "read"
+    plan = "plan"
+    mutate = "mutate"
+
+
+class ToolStatus(str, Enum):
+    active = "active"
+    deprecated = "deprecated"
+    disabled = "disabled"
+
+
+class PolicyDecisionType(str, Enum):
+    allowed = "allowed"
+    hidden = "hidden"
+    blocked = "blocked"
+    approval_required = "approval_required"
+
+
+class AuditEventType(str, Enum):
+    request_received = "request_received"
+    cloud_account_connected = "cloud_account_connected"
+    intent_classified = "intent_classified"
+    policy_evaluated = "policy_evaluated"
+    capsule_created = "capsule_created"
+    artifact_created = "artifact_created"
+    tool_called = "tool_called"
+    approval_requested = "approval_requested"
+
+
+class BaseEntity(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class Organization(BaseEntity):
+    name: str
+
+
+class Workspace(BaseEntity):
+    organization_id: str
+    name: str
+    policy_mode: PolicyMode = PolicyMode.plan_only
+    balance: int = 500
+
+
+class User(BaseEntity):
+    organization_id: str
+    workspace_id: str
+    email: str
+    role: str = "admin"
+
+
+class Agent(BaseEntity):
+    workspace_id: str
+    name: str
+    kind: str = "mcp_client"
+
+
+class ClientIntegration(BaseEntity):
+    workspace_id: str
+    agent_id: str
+    client_name: str
+    protocol: str = "mcp"
+
+
+class CloudAccount(BaseEntity):
+    workspace_id: str
+    provider: str = "aws"
+    account_name: str
+    onboarding_mode: str = "oidc_read_only"
+    status: str = "connected_read_only"
+    external_id: str | None = None
+
+
+class Tool(BaseModel):
+    id: str
+    name: str
+    description: str
+    provider: str
+    category: str
+    risk_level: ToolRiskLevel
+    required_permissions: list[str]
+    mutability: ToolMutability
+    supported_modes: list[PolicyMode]
+    tags: list[str] = Field(default_factory=list)
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+    output_schema: dict[str, Any] = Field(default_factory=dict)
+    version: str = "1.0.0"
+    status: ToolStatus = ToolStatus.active
+
+
+class IntentClassificationResult(BaseModel):
+    intent: str
+    cloud_provider: str
+    workload_type: str
+    risk_mode: PolicyMode
+    budget_limit_monthly: int | None = None
+    confidence: float
+    ambiguity_flags: list[str] = Field(default_factory=list)
+    clarification_questions: list[str] = Field(default_factory=list)
+    extracted_keywords: list[str] = Field(default_factory=list)
+
+
+class PolicyDecision(BaseModel):
+    tool_id: str
+    decision: PolicyDecisionType
+    reason_code: str
+    human_reason: str
+    risk_level: ToolRiskLevel
+
+
+class HiddenTool(BaseModel):
+    tool_id: str
+    name: str
+    reason_code: str
+    human_reason: str
+
+
+class ToolCapsule(BaseEntity):
+    version: int = 1
+    organization_id: str
+    workspace_id: str
+    user_id: str
+    agent_id: str
+    session_id: str
+    context_fingerprint: str
+    selected_tool_ids: list[str]
+    hidden_tools: list[HiddenTool]
+    policy_mode: PolicyMode
+    risk_boundaries: list[str]
+    intent: IntentClassificationResult
+    expires_at: datetime
+    replacement_of: str | None = None
+    update_reason: str = "initial"
+
+
+class CostEstimate(BaseModel):
+    currency: str = "USD"
+    monthly_estimate_low: float
+    monthly_estimate_high: float
+    assumptions: list[str]
+    high_cost_components: list[str]
+    budget_limit_monthly: int | None = None
+    within_budget: bool | None = None
+    label: str = "estimate_only"
+
+
+class SecurityFinding(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    severity: str
+    category: str
+    summary: str
+    evidence: str
+    recommended_action: str
+    affected_entity: str
+
+
+class ArtifactBundle(BaseEntity):
+    capsule_id: str
+    workspace_id: str
+    workload_type: str
+    adr_summary: str
+    terraform_hcl: str
+    validation_result: dict[str, Any]
+    cost_estimate: CostEstimate
+    security_findings: list[SecurityFinding]
+    diagram_spec: dict[str, Any] | None = None
+
+
+class AuditEvent(BaseEntity):
+    event_type: AuditEventType
+    organization_id: str
+    workspace_id: str
+    user_id: str
+    agent_id: str
+    capsule_id: str | None = None
+    artifact_id: str | None = None
+    summary: str
+    reason_code: str | None = None
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
+class ApprovalRequest(BaseEntity):
+    workspace_id: str
+    requester_user_id: str
+    agent_id: str
+    capsule_id: str
+    artifact_id: str | None = None
+    policy_reason: str
+    status: str = "pending_review"
+    cost_impact_summary: str | None = None
+    security_summary: str | None = None
+
+
+class BillingSummary(BaseModel):
+    workspace_id: str
+    current_plan: str = "beta-foundation"
+    balance: int
+    restricted_mode: bool
+    low_balance_threshold: int = 50
+
+
+class ToolOutput(BaseModel):
+    status: str
+    summary: str
+    data: dict[str, Any]
+    evidence: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    policy_decision: PolicyDecisionType
+    audit_event_id: str
