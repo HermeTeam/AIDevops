@@ -1,0 +1,84 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: smart-mcp-backend:latest
+    container_name: smart-mcp-backend
+    restart: unless-stopped
+    ports:
+      - "${SMART_MCP_BACKEND_PORT:-8000}:8000"
+    environment:
+      SMART_MCP_APP_NAME: "Smart MCP Cloud Control Plane"
+      SMART_MCP_POLICY_MODE: "${SMART_MCP_POLICY_MODE:-plan_only}"
+      SMART_MCP_CAPSULE_TTL_MINUTES: "${SMART_MCP_CAPSULE_TTL_MINUTES:-30}"
+      SMART_MCP_DEFAULT_BALANCE: "${SMART_MCP_DEFAULT_BALANCE:-500}"
+      SMART_MCP_MONGODB_URI: "${SMART_MCP_MONGODB_URI:-mongodb://mongodb:27017}"
+      SMART_MCP_MONGODB_DATABASE: "${SMART_MCP_MONGODB_DATABASE:-smart-mcp}"
+      SMART_MCP_USE_MONGODB: "${SMART_MCP_USE_MONGODB:-false}"
+      SMART_MCP_WORKERS: "1"
+      SMART_MCP_LOG_LEVEL: "info"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+        required: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - smart-mcp-net
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    image: smart-mcp-frontend:latest
+    container_name: smart-mcp-frontend
+    restart: unless-stopped
+    ports:
+      - "${SMART_MCP_FRONTEND_PORT:-3000}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost/"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    networks:
+      - smart-mcp-net
+
+  mongodb:
+    image: mongodb/mongodb-atlas-local:8.0.22
+    container_name: smart-mcp-mongo
+    restart: unless-stopped
+    ports:
+      - "${SMART_MCP_MONGO_PORT:-27017}:27017"
+    environment:
+      MONGO_INITDB_DATABASE: "${SMART_MCP_MONGODB_DATABASE:-smart-mcp}"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      - smart-mcp-net
+    profiles:
+      - mongodb
+      - all
+
+volumes:
+  mongo-data:
+    driver: local
+
+networks:
+  smart-mcp-net:
+    driver: bridge
+    name: smart-mcp-net
