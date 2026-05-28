@@ -18,6 +18,17 @@ def create_app() -> FastAPI:
     app_state = build_app_state()
     app.state.app_state = app_state
     mount_router(app, app_state)
+
+    @app.on_event("startup")
+    async def _startup_mongo() -> None:
+        if app_state.mongo_repo is not None:
+            await app_state.mongo_repo.connect()
+
+    @app.on_event("shutdown")
+    async def _shutdown_mongo() -> None:
+        if app_state.mongo_repo is not None:
+            await app_state.mongo_repo.close()
+
     return app
 
 

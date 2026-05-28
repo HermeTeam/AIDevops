@@ -16,8 +16,9 @@ from smart_mcp_control_plane.domain.models import (
 )
 from smart_mcp_control_plane.services.artifact_generator import ArtifactGenerator
 from smart_mcp_control_plane.services.control_plane import ControlPlaneService
-from smart_mcp_control_plane.services.conversation_repo import InMemoryConversationRepo
+from smart_mcp_control_plane.services.conversation_repo import ConversationRepo, InMemoryConversationRepo
 from smart_mcp_control_plane.services.intent_classifier import IntentClassifier
+from smart_mcp_control_plane.services.mongo_conversation_repo import MongoConversationRepo
 from smart_mcp_control_plane.services.policy import PolicyEngine
 from smart_mcp_control_plane.services.router import SmartToolRouter
 from smart_mcp_control_plane.services.store import InMemoryStore
@@ -28,8 +29,9 @@ from smart_mcp_control_plane.services.streaming import StreamingChatService
 class AppState:
     service: ControlPlaneService
     streaming: StreamingChatService
-    conversation_repo: InMemoryConversationRepo
+    conversation_repo: ConversationRepo
     billing: BillingSummary
+    mongo_repo: MongoConversationRepo | None = None
 
 
 def _seed_tools() -> list[Tool]:
@@ -163,7 +165,13 @@ def build_app_state() -> AppState:
         default_agent_id=agent.id,
         default_organization_id=organization.id,
     )
-    conversation_repo = InMemoryConversationRepo()
+    conversation_repo: ConversationRepo
+    if settings.use_mongodb:
+        mongo = MongoConversationRepo()
+        conversation_repo = mongo
+    else:
+        mongo = None
+        conversation_repo = InMemoryConversationRepo()
     streaming = StreamingChatService(
         conversation_repo=conversation_repo,
         control_plane=service,
@@ -178,4 +186,5 @@ def build_app_state() -> AppState:
         streaming=streaming,
         conversation_repo=conversation_repo,
         billing=billing,
+        mongo_repo=mongo,
     )

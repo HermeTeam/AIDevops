@@ -19,7 +19,7 @@ from smart_mcp_control_plane.domain.models import (
     ToolCapsule,
     ToolOutput,
 )
-from smart_mcp_control_plane.services.conversation_repo import InMemoryConversationRepo
+from smart_mcp_control_plane.services.conversation_repo import ConversationRepo
 from smart_mcp_control_plane.services.control_plane import ControlPlaneService
 
 
@@ -27,7 +27,7 @@ class StreamingChatService:
     def __init__(
         self,
         *,
-        conversation_repo: InMemoryConversationRepo,
+        conversation_repo: ConversationRepo,
         control_plane: ControlPlaneService,
     ) -> None:
         self.conversation_repo = conversation_repo
@@ -41,6 +41,7 @@ class StreamingChatService:
     ) -> StreamingResponse:
         thread = await self._resolve_thread(prompt=prompt, thread_id=thread_id)
         user_message = self._store_user_message(thread_id=thread.id, prompt=prompt)
+        await self.conversation_repo.add_message(user_message)
 
         async def event_generator():
             yield self._sse_line(
@@ -140,17 +141,19 @@ class StreamingChatService:
                                 data=tool_output.summary,
                             )
                         )
-                        self._store_tool_message(
+                        msg = self._store_tool_message(
                             thread_id=thread.id,
                             tool_name=tool.name,
                             tool_output=tool_output,
                         )
+                        await self.conversation_repo.add_message(msg)
                     except Exception:
                         pass
                     await asyncio.sleep(0.04)
 
                 assistant_parts = self._build_assistant_parts(capsule, artifact)
-                self._store_assistant_message(thread_id=thread.id, parts=assistant_parts)
+                assistant_message = self._store_assistant_message(thread_id=thread.id, parts=assistant_parts)
+                await self.conversation_repo.add_message(assistant_message)
 
                 yield self._sse_line(
                     StreamEvent(
@@ -181,7 +184,7 @@ class StreamingChatService:
 
     async def _resolve_thread(self, *, prompt: str, thread_id: str | None) -> ConversationThread:
         if thread_id:
-            existing = self.conversation_repo.get_thread(thread_id)
+            existing = await self.conversation_repo.get_thread(thread_id)
             if existing and not existing.archived:
                 return existing
 
@@ -192,29 +195,25 @@ class StreamingChatService:
             agent_id=self.control_plane.default_agent_id,
             title=prompt[:80].strip(),
         )
-        self.conversation_repo.create_thread(thread)
+        await self.conversation_repo.create_thread(thread)
         return thread
 
     def _store_user_message(self, *, thread_id: str, prompt: str) -> ConversationMessage:
-        message = ConversationMessage(
+        return ConversationMessage(
             thread_id=thread_id,
             role=MessageRole.user,
             content_parts=[MessageContentPart(type=ContentPartType.text, text=prompt)],
         )
-        self.conversation_repo.add_message(message)
-        return message
 
     def _store_assistant_message(self, *, thread_id: str, parts: list[MessageContentPart]) -> ConversationMessage:
-        message = ConversationMessage(
+        return ConversationMessage(
             thread_id=thread_id,
             role=MessageRole.assistant,
             content_parts=parts,
         )
-        self.conversation_repo.add_message(message)
-        return message
 
     def _store_tool_message(self, *, thread_id: str, tool_name: str, tool_output: ToolOutput) -> ConversationMessage:
-        message = ConversationMessage(
+        return ConversationMessage(
             thread_id=thread_id,
             role=MessageRole.tool,
             content_parts=[
@@ -226,8 +225,6 @@ class StreamingChatService:
                 )
             ],
         )
-        self.conversation_repo.add_message(message)
-        return message
 
     def _link_artifact_to_thread(self, thread: ConversationThread, capsule: ToolCapsule, artifact: ArtifactBundle) -> None:
         if capsule.id not in thread.capsule_ids:

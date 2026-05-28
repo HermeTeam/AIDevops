@@ -57,24 +57,24 @@ def create_router(app_state: AppState) -> APIRouter:
             raise exc.to_http_exception() from exc
 
     @router.post("/api/control-plane/plan", response_model=PlanResponse, tags=["control-plane"])
-    def plan(payload: PlanRequest) -> PlanResponse:
+    async def plan(payload: PlanRequest) -> PlanResponse:
         try:
             capsule, artifact = service.plan(prompt=payload.prompt, session_id=payload.session_id)
             if payload.thread_id:
-                thread = conversation_repo.get_thread(payload.thread_id)
+                thread = await conversation_repo.get_thread(payload.thread_id)
                 if thread and not thread.archived:
                     if capsule.id not in thread.capsule_ids:
                         thread.capsule_ids.append(capsule.id)
                     if artifact.id not in thread.artifact_ids:
                         thread.artifact_ids.append(artifact.id)
-                    conversation_repo.add_message(
+                    await conversation_repo.add_message(
                         ConversationMessage(
                             thread_id=thread.id,
                             role=MessageRole.user,
                             content_parts=[MessageContentPart(type=ContentPartType.text, text=payload.prompt)],
                         )
                     )
-                    conversation_repo.add_message(
+                    await conversation_repo.add_message(
                         ConversationMessage(
                             thread_id=thread.id,
                             role=MessageRole.assistant,
@@ -162,12 +162,12 @@ def create_router(app_state: AppState) -> APIRouter:
         )
 
     @router.get("/api/threads", response_model=ThreadListResponse, tags=["threads"])
-    def list_threads() -> ThreadListResponse:
-        threads = conversation_repo.list_threads(workspace_id=default_workspace)
+    async def list_threads() -> ThreadListResponse:
+        threads = await conversation_repo.list_threads(workspace_id=default_workspace)
         return ThreadListResponse(threads=threads)
 
     @router.post("/api/threads", response_model=dict, tags=["threads"])
-    def create_thread(payload: ThreadCreateRequest) -> dict:
+    async def create_thread(payload: ThreadCreateRequest) -> dict:
         thread = ConversationThread(
             workspace_id=default_workspace,
             organization_id=default_org,
@@ -175,28 +175,28 @@ def create_router(app_state: AppState) -> APIRouter:
             agent_id=default_agent,
             title=payload.title,
         )
-        conversation_repo.create_thread(thread)
+        await conversation_repo.create_thread(thread)
         return {"thread": thread}
 
     @router.get("/api/threads/{thread_id}", response_model=ThreadDetailResponse, tags=["threads"])
-    def get_thread(thread_id: str) -> ThreadDetailResponse:
-        thread = conversation_repo.get_thread(thread_id)
+    async def get_thread(thread_id: str) -> ThreadDetailResponse:
+        thread = await conversation_repo.get_thread(thread_id)
         if thread is None:
             raise not_found("thread_not_found", "Conversation thread not found.").to_http_exception()
-        messages = conversation_repo.list_messages(thread_id)
+        messages = await conversation_repo.list_messages(thread_id)
         return ThreadDetailResponse(thread=thread, messages=messages)
 
     @router.patch("/api/threads/{thread_id}", response_model=dict, tags=["threads"])
-    def update_thread(thread_id: str, payload: ThreadUpdateRequest) -> dict:
+    async def update_thread(thread_id: str, payload: ThreadUpdateRequest) -> dict:
         updates = {k: v for k, v in {"title": payload.title}.items() if v is not None}
-        updated = conversation_repo.update_thread(thread_id, updates)
+        updated = await conversation_repo.update_thread(thread_id, updates)
         if updated is None:
             raise not_found("thread_not_found", "Conversation thread not found.").to_http_exception()
         return {"thread": updated}
 
     @router.post("/api/threads/{thread_id}/messages", response_model=MessageResponse, tags=["threads"])
-    def create_message(thread_id: str, payload: MessageCreateRequest) -> MessageResponse:
-        thread = conversation_repo.get_thread(thread_id)
+    async def create_message(thread_id: str, payload: MessageCreateRequest) -> MessageResponse:
+        thread = await conversation_repo.get_thread(thread_id)
         if thread is None:
             raise not_found("thread_not_found", "Conversation thread not found.").to_http_exception()
         message = ConversationMessage(
@@ -204,22 +204,22 @@ def create_router(app_state: AppState) -> APIRouter:
             role=MessageRole(payload.role),
             content_parts=[MessageContentPart(type=ContentPartType.text, text=payload.text)],
         )
-        conversation_repo.add_message(message)
+        await conversation_repo.add_message(message)
         return MessageResponse(message=message)
 
     @router.delete("/api/threads/{thread_id}", response_model=dict, tags=["threads"])
-    def delete_thread(thread_id: str) -> dict:
-        success = conversation_repo.delete_thread(thread_id)
+    async def delete_thread(thread_id: str) -> dict:
+        success = await conversation_repo.delete_thread(thread_id)
         if not success:
             raise not_found("thread_not_found", "Conversation thread not found.").to_http_exception()
         return {"status": "archived", "thread_id": thread_id}
 
     @router.delete("/api/threads/{thread_id}/messages/{message_id}", response_model=dict, tags=["threads"])
-    def delete_message(thread_id: str, message_id: str) -> dict:
-        thread = conversation_repo.get_thread(thread_id)
+    async def delete_message(thread_id: str, message_id: str) -> dict:
+        thread = await conversation_repo.get_thread(thread_id)
         if thread is None:
             raise not_found("thread_not_found", "Conversation thread not found.").to_http_exception()
-        success = conversation_repo.delete_message(message_id)
+        success = await conversation_repo.delete_message(message_id)
         if not success:
             raise not_found("message_not_found", "Conversation message not found.").to_http_exception()
         return {"status": "deleted", "message_id": message_id}
