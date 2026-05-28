@@ -1,12 +1,78 @@
 services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    ports:
+      - "8000:8000"
+    environment:
+      SMART_MCP_APP_NAME: "Smart MCP Cloud Control Plane (dev)"
+      SMART_MCP_POLICY_MODE: plan_only
+      SMART_MCP_CAPSULE_TTL_MINUTES: 30
+      SMART_MCP_DEFAULT_BALANCE: 500
+      SMART_MCP_MONGODB_URI: mongodb://mongodb:27017
+      SMART_MCP_MONGODB_DATABASE: smart-mcp
+      SMART_MCP_USE_MONGODB: "${SMART_MCP_USE_MONGODB:-false}"
+      SMART_MCP_WORKERS: "1"
+      SMART_MCP_LOG_LEVEL: debug
+    volumes:
+      - ./src:/app/src:ro
+    depends_on:
+      mongodb:
+        condition: service_healthy
+        required: false
+    networks:
+      - smart-mcp-dev
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 2s
+      retries: 3
+      start_period: 8s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - smart-mcp-dev
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/"]
+      interval: 10s
+      timeout: 2s
+      retries: 3
+      start_period: 5s
+
   mongodb:
-    image: mongodb/mongodb-atlas-local:8.0.22
+    image: mongodb/mongodb-atlas-local:8.0
     ports:
       - "27017:27017"
     environment:
       MONGO_INITDB_DATABASE: smart-mcp
     volumes:
       - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 8s
+    networks:
+      - smart-mcp-dev
+    profiles:
+      - mongodb
+      - all
 
 volumes:
   mongo-data:
+    driver: local
+
+networks:
+  smart-mcp-dev:
+    driver: bridge
+    name: smart-mcp-dev

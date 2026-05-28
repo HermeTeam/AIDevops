@@ -62,12 +62,35 @@ npm run build
 - `GET /api/billing/summary`
 - `POST /api/approvals`
 
+## Docker (production)
+
+```bash
+cp .env.docker .env
+
+# Minimum deployment (without MongoDB)
+docker compose up -d
+
+# With MongoDB persistence
+SMART_MCP_USE_MONGODB=true docker compose --profile all up -d
+```
+
+After start:
+- Frontend: `http://localhost:3000`
+- OpenAPI docs: `http://localhost:8000/docs` (exposed by nginx)
+
+## Docker (development)
+
+```bash
+docker compose -f docker-compose.dev.yml --profile all up -d
+```
+
+Dev ports: frontend `:3000`, backend `:8000`, mongo `:27017`.
+
 ## Ограничения текущей реализации
 
 - Нет live AWS discovery, только безопасный scaffold под read-only connector.
-- Нет MongoDB adapter, используется in-memory store.
-- Нет frontend на `assistant-ui`; реализован backend/API слой для дальнейшей UI интеграции.
 - Нет `apply` path, direct cloud mutation и unattended provisioning.
+- MongoDB adapter реализован (motor), in-memory используется по умолчанию.
 
 ## Документация реализации
 
