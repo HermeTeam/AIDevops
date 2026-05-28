@@ -19,6 +19,7 @@
 - Pydantic v2
 - In-memory persistence for local development and tests
 - MongoDB local container scaffold in `docker-compose.dev.yml` for future adapter work
+- Frontend: Vite, React, TypeScript, assistant-ui, TanStack Query
 
 ## Быстрый старт
 
@@ -37,6 +38,16 @@ OpenAPI: `http://127.0.0.1:8000/docs`
 
 ```bash
 pytest
+```
+
+Frontend checks:
+
+```bash
+cd frontend
+npm install
+npm run typecheck
+npm run test
+npm run build
 ```
 
 ## Главные endpoints
@@ -61,3 +72,5 @@ pytest
 ## Документация реализации
 
 - `docs/implementation/vertical-slice.md`
+- `.kilo/plans/1779902732056-crisp-panda.md`
+- `frontend/README.md`

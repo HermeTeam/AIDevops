@@ -13,3 +13,8 @@ build/
 
 coverage.xml
 htmlcov/
+
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/node_modules/.tmp/
