@@ -113,6 +113,14 @@ tr:last-child td { border-bottom: 0; }
 .finding-strip article { border: 1px solid var(--border); border-radius: 1rem; padding: 1rem; background: var(--surface); }
 .timeline-list { display: grid; gap: 0.65rem; }
 .timeline-item { display: flex; align-items: center; gap: 0.7rem; border: 1px solid var(--border); border-radius: 0.8rem; padding: 0.7rem; background: var(--surface); }
+.thread-list, .message-list { display: grid; gap: 0.8rem; }
+.thread-card, .message-card { border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); padding: 0.9rem; }
+.thread-card--active { border-color: rgb(110 184 255 / 45%); box-shadow: inset 0 0 0 1px rgb(110 184 255 / 20%); }
+.thread-card__top, .thread-card__actions, .message-card__header { display: flex; gap: 0.8rem; justify-content: space-between; align-items: flex-start; }
+.thread-card__actions { margin-top: 0.8rem; justify-content: flex-start; flex-wrap: wrap; }
+.thread-card__meta { display: flex; gap: 0.8rem; color: var(--muted); font-size: 0.82rem; margin-top: 0.45rem; }
+.message-card--user { border-color: rgb(247 191 90 / 30%); }
+.message-part { display: grid; gap: 0.45rem; margin-top: 0.7rem; }
 .code-block { overflow-x: auto; border: 1px solid var(--border); background: #040a0d; border-radius: 1rem; padding: 1rem; color: #d5f7e8; }
 .filter-row { align-items: center; margin-bottom: 1rem; }
 .filter-row input { flex: 1; }

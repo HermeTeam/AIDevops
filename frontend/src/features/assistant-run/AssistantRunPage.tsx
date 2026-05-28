@@ -1,20 +1,19 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 
-import { SmartMcpApiError } from "../../api/client";
-import {
-  useCapsuleToolsQuery,
-  useConnectAwsAccountMutation,
-  useCreatePlanMutation,
-  useToolCallMutation,
-} from "../../api/queries";
-import type { ApprovalRequest, ToolDefinition } from "../../api/types";
+import { smartMcpApi, SmartMcpApiError } from "../../api/client";
+import { useCapsuleToolsQuery, useConnectAwsAccountMutation, useThreadDetailQuery } from "../../api/queries";
+import { parseSseStream, type StreamEventPayload } from "../../api/sse";
+import type { ApprovalRequest, ConversationThread, ToolDefinition } from "../../api/types";
+import { queryKeys } from "../../api/queries";
 import { useRunState } from "../../app/run-state";
 import { DataTable } from "../../shared/components/DataTable";
 import { ErrorNotice } from "../../shared/components/ErrorNotice";
 import { StatusBadge, TokenBadge } from "../../shared/components/StatusBadge";
 import { compactId, formatUsd } from "../../shared/utils/format";
 import { toneForStatus } from "../../shared/utils/severity";
+import { ThreadList } from "./ThreadList";
 
 const promptExamples = [
   "Deploy FastAPI + Postgres + Redis + S3 uploads on AWS under $300/month",
@@ -24,66 +23,154 @@ const promptExamples = [
 
 export function AssistantRunPage() {
   const sessionId = useId().replaceAll(":", "");
+  const queryClient = useQueryClient();
   const [prompt, setPrompt] = useState(promptExamples[0]);
   const [accountName, setAccountName] = useState("sandbox-account");
-  const { cloudAccount, setCloudAccount, capsule, artifact, setRunResult, addToolCall, addApproval, toolCalls } = useRunState();
+  const [streamText, setStreamText] = useState("");
+  const [streamEvents, setStreamEvents] = useState<StreamEventPayload[]>([]);
+  const [streaming, setStreaming] = useState(false);
+  const [streamError, setStreamError] = useState<Error | null>(null);
+  const {
+    cloudAccount,
+    setCloudAccount,
+    capsule,
+    artifact,
+    currentThread,
+    setCurrentThread,
+    threadMessages,
+    setThreadMessages,
+    setRunResult,
+    addToolCall,
+    addApproval,
+    toolCalls,
+  } = useRunState();
 
   const connectMutation = useConnectAwsAccountMutation();
-  const planMutation = useCreatePlanMutation();
+  const threadDetail = useThreadDetailQuery(currentThread?.id ?? null);
   const toolsQuery = useCapsuleToolsQuery(capsule?.id ?? null);
-  const toolCallMutation = useToolCallMutation(capsule?.id ?? null);
-
   const visibleTools = toolsQuery.data?.tools ?? [];
   const safeActionTools = useMemo(() => visibleTools.filter((tool) => !tool.name.includes("apply") && !tool.name.includes("delete")), [visibleTools]);
+
+  useEffect(() => {
+    if (threadDetail.data) {
+      setCurrentThread(threadDetail.data.thread);
+      setThreadMessages(threadDetail.data.messages);
+    }
+  }, [threadDetail.data, setCurrentThread, setThreadMessages]);
 
   async function connectAccount() {
     const response = await connectMutation.mutateAsync({ account_name: accountName, external_id: "ui-demo" });
     setCloudAccount(response.cloud_account);
   }
 
-  async function createPlan() {
-    const response = await planMutation.mutateAsync({ prompt, session_id: sessionId });
-    setRunResult(response.capsule, response.artifact);
+  async function startStreamingRun() {
+    setStreaming(true);
+    setStreamError(null);
+    setStreamText("");
+    setStreamEvents([]);
+
+    const response = await smartMcpApi.streamChat({
+      prompt,
+      session_id: sessionId,
+      thread_id: currentThread?.id ?? null,
+    });
+
+    parseSseStream(
+      response,
+      (event) => {
+        setStreamEvents((current) => [...current, event]);
+        if (event.type === "text_delta" && event.data) {
+          setStreamText((current) => current + event.data);
+        }
+        if (event.type === "capsule_ref" && event.capsule_id) {
+          void smartMcpApi.getCapsule(event.capsule_id).then((payload) => {
+            if (artifact) setRunResult(payload.capsule, artifact);
+          });
+        }
+        if (event.type === "artifact_ref" && event.artifact_id) {
+          void smartMcpApi.getArtifact(event.artifact_id).then((payload) => {
+            if (capsule) setRunResult(capsule, payload.artifact);
+          });
+        }
+        if (event.type === "tool_result" && event.tool_name && event.tool_output) {
+          addToolCall(event.tool_name, event.tool_output as any);
+          if (event.tool_name === "governance.create_approval" && event.tool_output.data && typeof (event.tool_output.data as any).id === "string") {
+            addApproval((event.tool_output.data as unknown) as ApprovalRequest);
+          }
+        }
+      },
+      (error) => {
+        setStreaming(false);
+        setStreamError(error);
+      },
+      async (doneEvent) => {
+        setStreaming(false);
+        const threadId = doneEvent.thread_id ?? currentThread?.id ?? null;
+        const capsuleId = doneEvent.capsule_id ?? null;
+        const artifactId = doneEvent.artifact_id ?? null;
+
+        if (capsuleId && artifactId) {
+          const [capsulePayload, artifactPayload] = await Promise.all([
+            smartMcpApi.getCapsule(capsuleId),
+            smartMcpApi.getArtifact(artifactId),
+          ]);
+          setRunResult(capsulePayload.capsule, artifactPayload.artifact);
+        }
+
+        if (threadId) {
+          await queryClient.invalidateQueries({ queryKey: queryKeys.threads });
+          const detail = await smartMcpApi.getThread(threadId);
+          setCurrentThread(detail.thread);
+          setThreadMessages(detail.messages);
+        }
+      },
+    );
   }
 
   async function callTool(tool: ToolDefinition) {
-    const response = await toolCallMutation.mutateAsync({
+    if (!capsule) return;
+    const response = await smartMcpApi.callTool(capsule.id, {
       tool_name: tool.name,
       arguments: tool.name === "governance.create_approval" && artifact ? { artifactId: artifact.id, policyReason: "manual_review_requested" } : {},
     });
     addToolCall(tool.name, response.result);
-    if (tool.name === "governance.create_approval" && typeof response.result.data.id === "string") {
-      addApproval(response.result.data as unknown as ApprovalRequest);
-    }
+    await queryClient.invalidateQueries({ queryKey: queryKeys.audit });
   }
 
-  const currentError = connectMutation.error ?? planMutation.error ?? toolCallMutation.error;
+  function resumeThread(thread: ConversationThread) {
+    setCurrentThread(thread);
+    setStreamText("");
+    setStreamEvents([]);
+  }
+
+  const currentError = connectMutation.error ?? streamError;
 
   return (
     <div className="page-stack">
       <section className="page-hero page-hero--split">
         <div>
-          <p className="eyebrow">Agent workflow</p>
-          <h1>Assistant Run</h1>
+          <p className="eyebrow">Streaming chat</p>
+          <h1>Conversation persistence and resume</h1>
           <p>
-            Prompt-driven control surface for plan-only AWS workflows. Built as an assistant-ui compatible thread experience with explicit governance
-            evidence.
+            Streaming-first agent workflow with persistent threads, recent runs, resumable history and policy-aware plan execution.
           </p>
         </div>
         <div className="assistant-runtime-card">
-          <span className="eyebrow">assistant-ui</span>
-          <strong>Thread surface ready</strong>
-          <p>Backend currently exposes a planning API, so this MVP uses a controlled adapter boundary before streaming runtime is added.</p>
+          <span className="eyebrow">assistant-ui boundary</span>
+          <strong>Thread + stream mapping</strong>
+          <p>Frontend consumes SSE events and maps them into message, tool and artifact state while keeping the UI ready for richer assistant-ui runtime parts.</p>
         </div>
       </section>
 
       <ErrorNotice error={currentError} />
 
       <section className="two-column-grid">
+        <ThreadList currentThreadId={currentThread?.id ?? null} onResume={resumeThread} />
+
         <article className="panel">
           <div className="panel__header">
             <div>
-              <p className="eyebrow">Step 1</p>
+              <p className="eyebrow">Workspace setup</p>
               <h2>Connect AWS account</h2>
             </div>
             <TokenBadge value={cloudAccount?.status ?? "not_configured"} tone={toneForStatus(cloudAccount?.status)} />
@@ -95,29 +182,92 @@ export function AssistantRunPage() {
               {connectMutation.isPending ? "Connecting..." : "Connect read-only"}
             </button>
           </div>
-          <p className="subtle-copy">This creates a read-only onboarding shell. Live AWS discovery remains a backend follow-up.</p>
+          <p className="subtle-copy">Live AWS discovery remains a backend follow-up, but conversation persistence is fully active.</p>
         </article>
+      </section>
 
-        <article className="panel panel--accent">
+      <section className="panel panel--accent">
+        <div className="panel__header">
+          <div>
+            <p className="eyebrow">Prompt</p>
+            <h2>{currentThread ? `Resume: ${currentThread.title}` : "Start new streaming run"}</h2>
+          </div>
+          <div className="badge-row">
+            <StatusBadge tone="warning">SSE</StatusBadge>
+            {currentThread ? <TokenBadge value={compactId(currentThread.id)} tone="info" /> : null}
+          </div>
+        </div>
+        <div className="prompt-examples">
+          {promptExamples.map((example) => (
+            <button key={example} className="chip-button" onClick={() => setPrompt(example)}>
+              {example}
+            </button>
+          ))}
+        </div>
+        <label className="field-label" htmlFor="planning-prompt">Planning prompt</label>
+        <textarea id="planning-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={5} />
+        <button className="button" onClick={() => void startStreamingRun()} disabled={streaming}>
+          {streaming ? "Streaming..." : currentThread ? "Continue thread" : "Start streaming plan"}
+        </button>
+      </section>
+
+      <section className="two-column-grid">
+        <article className="panel">
           <div className="panel__header">
             <div>
-              <p className="eyebrow">Step 2</p>
-              <h2>Create plan</h2>
+              <p className="eyebrow">Thread history</p>
+              <h2>Persisted messages</h2>
             </div>
-            <StatusBadge tone="warning">No direct apply</StatusBadge>
+            <StatusBadge tone="info">{threadMessages.length} message(s)</StatusBadge>
           </div>
-          <div className="prompt-examples">
-            {promptExamples.map((example) => (
-              <button key={example} className="chip-button" onClick={() => setPrompt(example)}>
-                {example}
-              </button>
-            ))}
+          <div className="message-list">
+            {threadMessages.length ? (
+              threadMessages.map((message) => (
+                <article key={message.id} className={message.role === "user" ? "message-card message-card--user" : "message-card"}>
+                  <div className="message-card__header">
+                    <strong>{message.role}</strong>
+                    <span className="subtle-copy">{compactId(message.id)}</span>
+                  </div>
+                  {message.content_parts.map((part, index) => (
+                    <div key={`${message.id}-${index}`} className="message-part">
+                      <TokenBadge value={part.type} tone="info" />
+                      <p>{part.text ?? part.tool_summary ?? part.tool_name ?? compactId(part.capsule_id ?? part.artifact_id ?? "")}</p>
+                    </div>
+                  ))}
+                </article>
+              ))
+            ) : (
+              <p className="subtle-copy">No stored messages yet.</p>
+            )}
+            {streamText ? (
+              <article className="message-card">
+                <div className="message-card__header">
+                  <strong>assistant (streaming)</strong>
+                  <StatusBadge tone={streaming ? "warning" : "success"}>{streaming ? "live" : "done"}</StatusBadge>
+                </div>
+                <p className="assistant-message">{streamText}</p>
+              </article>
+            ) : null}
           </div>
-          <label className="field-label" htmlFor="planning-prompt">Planning prompt</label>
-          <textarea id="planning-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={5} />
-          <button className="button" onClick={createPlan} disabled={planMutation.isPending}>
-            {planMutation.isPending ? "Planning..." : "Generate Tool Capsule + Artifact"}
-          </button>
+        </article>
+
+        <article className="panel">
+          <div className="panel__header">
+            <div>
+              <p className="eyebrow">Stream events</p>
+              <h2>Runtime trace</h2>
+            </div>
+            <StatusBadge tone={streaming ? "warning" : "success"}>{streaming ? "streaming" : "idle"}</StatusBadge>
+          </div>
+          <DataTable
+            items={streamEvents}
+            empty="No stream events yet."
+            columns={[
+              { key: "type", header: "Type", render: (event) => <TokenBadge value={event.type} tone={toneForStatus(event.type)} /> },
+              { key: "tool", header: "Tool", render: (event) => event.tool_name ?? "-" },
+              { key: "data", header: "Data", render: (event) => event.data ?? compactId(event.capsule_id ?? event.artifact_id ?? null) },
+            ]}
+          />
         </article>
       </section>
 
@@ -125,7 +275,7 @@ export function AssistantRunPage() {
         <section className="panel">
           <div className="panel__header">
             <div>
-              <p className="eyebrow">Assistant response</p>
+              <p className="eyebrow">Current plan result</p>
               <h2>{artifact.workload_type.replaceAll("_", " ")}</h2>
             </div>
             <div className="badge-row">
@@ -163,14 +313,14 @@ export function AssistantRunPage() {
         <section className="panel">
           <div className="panel__header">
             <div>
-              <p className="eyebrow">Step 3</p>
-              <h2>Callable capsule tools</h2>
+              <p className="eyebrow">Callable tools</p>
+              <h2>Active capsule actions</h2>
             </div>
             <StatusBadge tone="success">{safeActionTools.length} exposed</StatusBadge>
           </div>
           <div className="tool-action-grid">
             {safeActionTools.map((tool) => (
-              <button key={tool.name} className="tool-action" onClick={() => void callTool(tool)} disabled={toolCallMutation.isPending}>
+              <button key={tool.name} className="tool-action" onClick={() => void callTool(tool)}>
                 <span>{tool.provider} / {tool.category}</span>
                 <strong>{tool.name}</strong>
                 <small>{tool.description}</small>

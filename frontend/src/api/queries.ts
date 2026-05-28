@@ -6,6 +6,8 @@ export const queryKeys = {
   health: ["health"] as const,
   billing: ["billing"] as const,
   audit: ["audit"] as const,
+  threads: ["threads"] as const,
+  thread: (threadId: string | null) => ["thread", threadId] as const,
   tools: (capsuleId: string | null) => ["tools", capsuleId] as const,
   capsule: (capsuleId: string | null) => ["capsule", capsuleId] as const,
   artifact: (artifactId: string | null) => ["artifact", artifactId] as const,
@@ -80,5 +82,34 @@ export function useCreateApprovalMutation() {
   return useMutation({
     mutationFn: smartMcpApi.createApproval,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.audit }),
+  });
+}
+
+export function useThreadListQuery() {
+  return useQuery({ queryKey: queryKeys.threads, queryFn: smartMcpApi.listThreads });
+}
+
+export function useThreadDetailQuery(threadId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.thread(threadId),
+    queryFn: () => smartMcpApi.getThread(threadId!),
+    enabled: Boolean(threadId),
+  });
+}
+
+export function useUpdateThreadMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ threadId, title }: { threadId: string; title: string }) =>
+      smartMcpApi.updateThread(threadId, { title }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.threads }),
+  });
+}
+
+export function useDeleteThreadMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (threadId: string) => smartMcpApi.deleteThread(threadId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.threads }),
   });
 }

@@ -2,7 +2,9 @@
 
 ## 1. Цель
 
-Разработать MVP UI поверх уже реализованного backend vertical slice Smart MCP Cloud Control Plane, опираясь на `docs/UI_Smart_MCP_UI_Best_Practices_Report_ru.md` и используя frontend framework `assistant-ui`.
+Разработать MVP UI поверх уже реализованного backend vertical slice Smart MCP Cloud Control Plane, опираясь на `docs/UI_Smart_MCP_UI_Best_Practices_Report_ru.md`, `docs/UI_Smart_MCP_LLM_Chats_UI_UX_Best_Practices_Report_ru.md` и используя frontend framework `assistant-ui`.
+
+План реализации streaming chat и conversation persistence описан в `docs/implementation/conversation-streaming-vertical-slice.md`.
 
 UI должен визуализировать текущий backend flow:
 
@@ -18,6 +20,8 @@ UI должен визуализировать текущий backend flow:
 
 Основной принцип MVP: не пытаться построить весь dashboard сразу, а создать governance-first UI, который делает backend-срез понятным, проверяемым и демонстрационным.
 
+Дополнительный принцип после исследования LLM chat UX: строить не "чат как весь продукт", а паттерн **chat + evidence + action**, где assistant thread запускает workflow, а structured UI surfaces показывают Tool Capsule, artifacts, findings, approvals и policy reasons.
+
 ## 2. Контекст и ограничения
 
 ### 2.1. Текущее backend API
@@ -27,6 +31,13 @@ UI должен визуализировать текущий backend flow:
 - `GET /health`
 - `POST /api/cloud-accounts/aws/connect`
 - `POST /api/control-plane/plan`
+- `POST /api/chat/stream`
+- `POST /api/threads`
+- `GET /api/threads`
+- `GET /api/threads/{thread_id}`
+- `PATCH /api/threads/{thread_id}`
+- `DELETE /api/threads/{thread_id}`
+- `GET /api/threads/{thread_id}/messages`
 - `GET /mcp/tools/list/{capsule_id}`
 - `POST /mcp/tools/call/{capsule_id}`
 - `GET /api/tool-capsules/{capsule_id}`
@@ -40,7 +51,6 @@ UI должен визуализировать текущий backend flow:
 - Нет list endpoint для cloud accounts, capsules, artifacts, approvals.
 - Нет live AWS discovery.
 - Нет MongoDB persistence adapter.
-- Нет streaming chat endpoint.
 - Нет полноценной role-aware dashboard data aggregation.
 
 UI MVP должен работать с этими ограничениями:
@@ -49,6 +59,7 @@ UI MVP должен работать с этими ограничениями:
 - загружать детали через existing `get by id` endpoints;
 - использовать `audit-events` как системную activity source;
 - не обещать live cloud state там, где backend сейчас возвращает scaffold/synthetic summary.
+- не зависеть от наличия real-time streaming endpoint, но сохранить совместимость с будущим streaming runtime без forced autoscroll UX.
 
 ## 3. Выбранный frontend delivery model
 
@@ -83,6 +94,8 @@ UI MVP должен работать с этими ограничениями:
 - Thread для prompt-driven planning flow.
 - Custom runtime/adapter, который отправляет пользовательский prompt в `POST /api/control-plane/plan`.
 - Assistant message, который показывает summary artifact bundle.
+- Structured generative UI поверх thread: tool cards, artifact summary blocks, approval blocks, evidence links.
+- Thread как orchestration surface, а не как место для длинных markdown dumps всех operational details.
 - Tool UI components через `makeAssistantToolUI` для отображения tool calls:
   - `planning.generate_architecture`
   - `aws.read_inventory`
@@ -95,7 +108,17 @@ UI MVP должен работать с этими ограничениями:
 
 ## 4. Информационная архитектура MVP UI
 
-Опираясь на UI best practices report, MVP должен быть entity-centric, scope-driven, policy-transparent и action-oriented.
+Опираясь на оба UI best-practices документа, MVP должен быть entity-centric, scope-driven, policy-transparent, conversation-first и action-oriented.
+
+Сквозные принципы для всех экранов:
+
+- first screen должен обучать, а не просто показывать пустой composer;
+- broad prompt starters важнее нишевых demo prompts;
+- prompt controls должны уменьшать articulation barrier;
+- text summary и detailed evidence должны быть разделены;
+- tool calls, approvals и artifacts должны жить как structured cards, а не как prose-only ответы;
+- hidden/blocked states должны быть явно объяснены;
+- recovery actions должны быть встроены в UI, а не оставлены на совесть пользователя.
 
 ### 4.1. Основной layout
 
@@ -105,6 +128,13 @@ UI MVP должен работать с этими ограничениями:
 - Sticky top scope bar.
 - Main content area.
 - Right evidence/activity drawer или details panel.
+
+Responsive behavior:
+
+- desktop: thread + right evidence/details panel;
+- tablet: collapsible evidence drawer;
+- mobile: thread first, detail content в drawer/sheet;
+- dense evidence surfaces не должны быть заперты внутри узких chat bubbles.
 
 Top scope bar:
 
@@ -119,6 +149,8 @@ Left navigation MVP:
 
 - Overview
 - Agent Run
+  - Run tab (current thread or new run)
+  - Recent Runs (thread list)
 - Catalog
 - Tool Capsules
 - Artifacts
@@ -157,14 +189,26 @@ Purpose: основной prompt-driven workflow.
 Components:
 
 - Assistant thread panel.
+- Intro copy про AWS-first, plan-only и no direct apply.
+- Visible mode badges and current scope badges.
 - Prompt examples:
   - `Deploy FastAPI + Postgres + Redis + S3 uploads on AWS under $300/month`
   - `Plan a public media upload service on AWS under $250/month`
   - `Plan an AI backend on AWS under $500/month`
+- Prompt controls / hints:
+  - examples as clickable buttons;
+  - attachment affordance;
+  - scope/output hints for AWS, budget and artifact expectations.
 - AWS account connect card before first run.
 - Run result summary card after planning.
 - Tool action buttons for selected capsule tools.
 - Tool call result cards.
+- Recovery actions for deterministic failures:
+  - retry;
+  - edit and resend;
+  - rebuild capsule;
+  - open billing on balance issues;
+  - open policy explanation on denied action.
 
 Assistant response structure:
 
@@ -182,6 +226,58 @@ Acceptance:
 - `tools/list` is loaded for active capsule.
 - Tool calls use `/mcp/tools/call/{capsule_id}`.
 - Hidden dangerous tools are never shown as callable actions.
+- Assistant thread does not degrade into a single long markdown blob; artifact, cost and security details open in structured surfaces.
+- Future streaming mode must avoid forced autoscroll-to-bottom and preserve readable message flow.
+
+#### Surface 2a: Recent Runs / Thread List
+
+Purpose: доступ к предыдущим диалогам и planning run.
+
+Components:
+
+- Список последних threads:
+  - auto-generated title (первые 80 символов первого prompt);
+  - дата последнего сообщения;
+  - статус: active / archived;
+  - preview первого сообщения.
+- Возможность rename, archive, delete.
+- Переход к thread messages при клике.
+- Создание нового run (кнопка или ссылка на Agent Run tab).
+- Empty state с prompt starters.
+
+Acceptance:
+
+- Thread list запрашивается из `GET /api/threads` с пагинацией.
+- При переходе в thread подгружаются messages через `GET /api/threads/{id}/messages`.
+- Пользователь может продолжить существующий thread через streaming endpoint.
+- Archive/delete операции обновляют список без перезагрузки страницы.
+- Empty state показывает actionable prompt starters.
+
+#### Surface 2b: Thread Messages / Conversation View
+
+Purpose: просмотр всех сообщений диалога с structured content parts.
+
+Components:
+
+- Хронологический список сообщений (user, assistant, tool, system).
+- Content part rendering по типам:
+  - text -> markdown block;
+  - tool_call -> карточка вызова инструмента;
+  - tool_result -> карточка результата;
+  - artifact_ref -> ссылка на artifact detail;
+  - capsule_ref -> ссылка на capsule detail;
+  - approval_ref -> ссылка на approval detail;
+  - audit_ref -> ссылка на audit event;
+  - error -> error card с recovery.
+- Сообщения assistant с состоянием (streaming -> completed, failed).
+- Failed assistant message с кнопкой retry (через streaming endpoint).
+
+Acceptance:
+
+- Сообщения загружаются через `GET /api/threads/{id}/messages`.
+- Content parts рендерятся как компоненты, а не как сырой JSON.
+- Ссылки на capsule/artifact/approval/audit кликабельны.
+- Failed assistant message показывает причину ошибки и предлагает retry.
 
 #### Surface 3: Catalog
 
@@ -233,6 +329,7 @@ Acceptance:
 - UI явно объясняет, почему tools скрыты.
 - `aws.apply_terraform` и `aws.delete_resource` видны только в hidden list, не в action list.
 - Expired capsule state визуально отделяется и блокирует tool calls.
+- Capsule page links back to originating thread/artifact/audit context.
 
 #### Surface 5: Artifact Detail
 
@@ -255,12 +352,14 @@ Details:
 - Budget comparison badge.
 - Security findings table with severity, affected entity, evidence, recommended action.
 - CTA: create approval request.
+- Save/share/copy affordances where practical for operationally valuable outputs.
 
 Acceptance:
 
 - Cost estimate clearly marked as `estimate_only`, not invoice.
 - Terraform UI states `No apply path`.
 - Findings always show evidence and action.
+- Long details use progressive disclosure via tabs, drawers, expanders or similar patterns.
 
 #### Surface 6: Approvals
 
@@ -310,6 +409,7 @@ Acceptance:
 
 - Audit stream readable, not raw unstructured dump.
 - Tool calls, capsule creation, artifact generation are visible.
+- Audit entries preserve navigation to thread/capsule/artifact relationships.
 
 #### Surface 8: Billing
 
@@ -359,6 +459,7 @@ Principles:
 - Summary cards only where they reduce cognitive load.
 - Badges with text and icon, not color-only meaning.
 - Right-side evidence drawer for detail without losing context.
+- No overly anthropomorphic assistant persona or copy that hides governance limits.
 
 Design tokens:
 
@@ -377,6 +478,8 @@ Accessibility:
 - Focus rings visible.
 - Semantic tables for tabular data.
 - ARIA only where native semantics are insufficient.
+- Icon-only actions must have accessible names/tooltips.
+- Keyboard path must cover send, retry, open details and close drawers.
 
 ## 6. Frontend architecture
 
@@ -450,6 +553,15 @@ Use TanStack Query for server state:
 - capsule by id
 - artifact by id
 - tools list by capsule id
+- approval creation/read status where available
+
+Use assistant-ui runtime / Context API for conversation state:
+
+- active thread messages;
+- message parts / tool UI parts;
+- composer text and attachments;
+- per-message retry/edit state;
+- future streaming partial assistant output.
 
 Use React local/scoped state for:
 
@@ -458,6 +570,11 @@ Use React local/scoped state for:
 - tool call results in current session
 - UI drawer state
 - active filters
+- selected evidence pane / expanded rows / local progressive disclosure state
+
+Cross-entity linkage requirement:
+
+- `threadId`, `capsuleId`, `artifactId`, `approvalId` and audit event references should stay linked in UI state so users can move between thread, evidence and governance views without losing context.
 
 No derived-state effects:
 
@@ -508,6 +625,19 @@ Implement a lightweight custom runtime adapter for MVP:
 - Adapter calls `createPlan`.
 - Adapter creates assistant message containing structured plan summary.
 - Tool action cards call MCP endpoints explicitly.
+- Keep runtime contract compatible with future streaming by modeling assistant output as parts, not one final concatenated string.
+- Preserve user prompt and latest successful partial artifact on downstream error.
+
+**Streaming chat runtime (после реализации `/api/chat/stream`):**
+
+- Подключить `useChatRuntime` из `@assistant-ui/react-ai-sdk` или адаптировать custom runtime под SSE.
+- SSE parser: разбирать `event: text_delta / tool_call_start / tool_result / capsule_ref / artifact_ref / done`.
+- Каждый `text_delta` добавлять как streaming part в assistant message.
+- `tool_call_start` создавать pending tool part.
+- `tool_result` завершать tool part с результатом.
+- `capsule_ref` / `artifact_ref` создавать reference part с ссылками.
+- `done` завершать assistant message статусом completed.
+- `error` event отображать как error part и завершать assistant message статусом failed.
 
 If custom runtime requires more effort than justified for the first pass:
 
@@ -534,6 +664,15 @@ Each tool UI must show:
 - evidence
 - warnings
 - audit event id
+
+Every tool UI should support explicit state variants where applicable:
+
+- loading;
+- success;
+- partial;
+- blocked;
+- expired;
+- error with recovery action.
 
 ## 10. Implementation phases
 
@@ -585,6 +724,7 @@ Acceptance:
 - User can complete full planning flow from UI.
 - Dangerous tools are not exposed as buttons.
 - Tool call output shows structured status/evidence/warnings.
+- First-run user sees actionable guidance without needing external docs.
 
 ### Phase 3: Tool Capsule and Artifact pages
 
@@ -620,6 +760,7 @@ Acceptance:
 - Audit can be filtered by event type and searched.
 - Billing separates Smart MCP balance from AWS cost estimate.
 - Policies expose hidden/blocked reasons.
+- Evidence/action surfaces remain more informative than raw chat transcript alone.
 
 ### Phase 5: Testing and quality gates
 
@@ -636,6 +777,7 @@ Tasks:
   - create approval
   - verify audit visibility
 - Accessibility checks for keyboard navigation and labels.
+- Interaction tests for deterministic recovery actions and blocked/expired states.
 
 Acceptance:
 
@@ -643,6 +785,7 @@ Acceptance:
 - `npm run test` passes.
 - E2E smoke covers main flow.
 - Manual keyboard pass for nav, prompt, tabs, dialogs/drawers.
+- UI does not force-scroll users to the bottom during future streamed long responses.
 
 ### Phase 6: Documentation
 
@@ -672,6 +815,8 @@ These are not required for first UI pass, but should be tracked:
 - Add `GET /api/policies/effective` for policy visibility without relying on active capsule.
 - Add OpenAPI-generated TypeScript client once backend contract stabilizes.
 - Add persistence adapter before UI relies on reload survival.
+- Add thread history / session list endpoints before richer replay UX is attempted.
+- Add streaming endpoint or chunked response contract only when backend can support safe incremental rendering semantics.
 
 ## 12. Risks and mitigations
 
@@ -690,6 +835,14 @@ Mitigation: use active run state plus audit stream for MVP; plan backend list en
 Risk: governance hidden logic can become invisible in chat-only UX.
 
 Mitigation: make Tool Capsule Detail and Policies first-class navigation items.
+
+Risk: chat surface turns into a long markdown dump and hides evidence/actionability.
+
+Mitigation: keep artifact, policy, cost and security details in structured cards, tabs and panels rather than prose-only messages.
+
+Risk: future streaming implementation harms readability through aggressive autoscroll.
+
+Mitigation: design message list and runtime integration around preserved reading position, section-based rendering and optional jump-to-latest behavior.
 
 Risk: dark dense UI may hurt readability.
 

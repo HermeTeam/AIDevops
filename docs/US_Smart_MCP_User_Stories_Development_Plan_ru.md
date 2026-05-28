@@ -315,6 +315,26 @@ Frontend framework assistant-ui
 
 **Phase note:** can be P1 if GitHub integration design is unresolved for MVP.
 
+### Epic 13. Conversation Persistence and Streaming Chat
+
+**Purpose:** сохранять диалоги пользователей с агентом, обеспечить streaming chat endpoint и thread history/resume UX.
+
+| Area | Delivery scope |
+|---|---|
+| Conversation model | ConversationThread, ConversationMessage, MessageContentPart, StreamEvent domain models |
+| InMemory repo | InMemoryConversationRepo с CRUD для threads и messages |
+| Streaming endpoint | `POST /api/chat/stream` с SSE (Server-Sent Events) и событиями text_delta, tool_call_start, tool_result, capsule_ref, artifact_ref, done, error |
+| Thread API | CRUD endpoints для threads и messages |
+| Planning integration | `POST /api/control-plane/plan` сохраняет thread/messages при передаче `thread_id` |
+| Streaming runtime | SSE parser в frontend, mapping stream events на assistant-ui parts |
+| Thread list UI | Recent Runs list с rename/archive/delete, resume thread |
+| MongoDB adapter (P1) | MongoConversationRepo с индексами и connection pool |
+| Retention (P2) | TTL index, background job для hard delete, redaction pipeline |
+
+**Supports stories:** SF-06, SF-07, DP-04, DEV-01, DEV-02, DEV-03, DEV-05, DEV-07.
+
+**Depends on:** Epic 1 for tenant identity, Epic 3 for capsule model, Epic 4 for MCP gateway, Epic 8 for UI shell.
+
 ---
 
 ## 6. Story-to-Epic Mapping
@@ -326,12 +346,12 @@ Frontend framework assistant-ui
 | SF-03 | Production-readiness review | Epic 7 | Epic 2, Epic 5, Epic 9, Epic 12 | MVP Phase 3 partial, P1 complete |
 | SF-04 | Выбор между архитектурными вариантами | Epic 6 | Epic 5, Epic 7 | P1, P2 for deeper multicloud comparison |
 | SF-05 | Понятный список next best actions | Epic 10 | Epic 6, Epic 7, Epic 8, Epic 9 | MVP Phase 5 |
-| SF-06 | Self-serve onboarding в IDE/agent workflow | Epic 4 | Epic 3 | MVP Phase 2 |
+| SF-06 | Self-serve onboarding в IDE/agent workflow | Epic 4 | Epic 3, Epic 13 | MVP Phase 2, P1 for streaming |
 | SF-07 | Контроль расходов Smart MCP и cloud budget | Epic 11 | Epic 1, Epic 6 | MVP Phase 4 |
 | DP-01 | Стандартизированный IaC blueprint | Epic 5 | Epic 6, Epic 7 | MVP Phase 3 |
 | DP-02 | Контролируемый AI self-service | Epic 3 | Epic 4 | MVP Phase 2 |
 | DP-03 | Review сгенерированного IaC перед PR | Epic 10 | Epic 5, Epic 6, Epic 7, Epic 12 | MVP Phase 5, P1 for GitHub publishing |
-| DP-04 | Tool Capsule investigation | Epic 3 | Epic 4, Epic 8, Epic 10 | MVP Phase 2/4 |
+| DP-04 | Tool Capsule investigation | Epic 3 | Epic 4, Epic 8, Epic 10, Epic 13 | MVP Phase 2/4 |
 | DP-05 | Fleet-level visibility | Epic 8 | Epic 2, Epic 9 | MVP partial, P1 complete |
 | DP-06 | Автоматизация повторяющихся рекомендаций | Epic 10 | Epic 6, Epic 7 | MVP partial, P1 complete |
 | DP-07 | Безопасная деградация при сбоях зависимостей | Epic 4 | Epic 1, Epic 11 | MVP Phase 2 partial, P1 complete |
@@ -349,13 +369,13 @@ Frontend framework assistant-ui
 | FO-05 | Allocation по owner и service | Epic 6 | Epic 8, Epic 9 | P1, P2 for advanced allocation |
 | FO-06 | Разделение cloud cost и Smart MCP billing | Epic 11 | Epic 6 | MVP Phase 4 |
 | FO-07 | Billing ledger and exports | Epic 11 | Epic 1 | P1 |
-| DEV-01 | Безопасный cloud workflow из IDE | Epic 4 | Epic 3 | MVP Phase 2 |
-| DEV-02 | Понимание скрытых и заблокированных tools | Epic 3 | Epic 1, Epic 4 | MVP Phase 2 |
-| DEV-03 | Service context page | Epic 8 | Epic 2, Epic 9 | MVP Phase 4 |
+| DEV-01 | Безопасный cloud workflow из IDE | Epic 4 | Epic 3, Epic 13 | MVP Phase 2, P1 for streaming |
+| DEV-02 | Понимание скрытых и заблокированных tools | Epic 3 | Epic 1, Epic 4, Epic 13 | MVP Phase 2 |
+| DEV-03 | Service context page | Epic 8 | Epic 2, Epic 9, Epic 13 | MVP Phase 4 |
 | DEV-04 | IaC generation for feature delivery | Epic 5 | Epic 12 | MVP Phase 3 |
-| DEV-05 | Debugging agent workflow | Epic 10 | Epic 4 | MVP Phase 5 |
+| DEV-05 | Debugging agent workflow | Epic 10 | Epic 4, Epic 13 | MVP Phase 5 |
 | DEV-06 | Security/cost feedback before PR merge | Epic 7 | Epic 5, Epic 6, Epic 10, Epic 12 | MVP Phase 5, P1 for PR integration |
-| DEV-07 | Быстрый доступ к runbooks и artifacts | Epic 8 | Epic 5, Epic 12 | MVP Phase 4, P1 for PR integration |
+| DEV-07 | Быстрый доступ к runbooks и artifacts | Epic 8 | Epic 5, Epic 12, Epic 13 | MVP Phase 4, P1 for PR integration |
 
 ---
 
@@ -388,6 +408,16 @@ Frontend framework assistant-ui
 **Primary story coverage:** SF-06, DP-02, DP-04, DP-07 partial, DEV-01, DEV-02, DEV-05 partial.
 
 **Exit criteria:** active Tool Capsule controls `tools/list`; blocked/hidden/expired/unauthorized/low-balance responses are deterministic; every `tools/call` passes auth, billing, policy and audit gates.
+
+### Phase 2.5. MVP Conversation Layer
+
+**Goal:** добавить сохранение диалогов и streaming chat endpoint.
+
+**Includes:** Epic 13 InMemory repo, SSE streaming endpoint, Thread/Messages API, thread list UI, integration с planning flow.
+
+**Primary story coverage:** SF-06, SF-07, DP-04, DEV-01, DEV-02, DEV-03, DEV-05, DEV-07.
+
+**Exit criteria:** `POST /api/chat/stream` возвращает валидные SSE события; thread CRUD работает; `/api/control-plane/plan` сохраняет thread/messages при передаче `thread_id`; UI thread list загружает и отображает предыдущие диалоги; streaming runtime подключается к assistant-ui через SSE parser.
 
 ### Phase 3. MVP Planning and Review Outputs
 

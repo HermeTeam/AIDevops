@@ -5,6 +5,39 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from smart_mcp_control_plane.domain.models import ApprovalRequest, ArtifactBundle, AuditEvent, BillingSummary, CloudAccount, ToolCapsule, ToolOutput
+from smart_mcp_control_plane.domain.conversation import ConversationMessage, ConversationThread
+
+
+class StreamChatRequest(BaseModel):
+    prompt: str
+    session_id: str = Field(default="default-session")
+    thread_id: str | None = None
+
+
+class ThreadListResponse(BaseModel):
+    threads: list[ConversationThread]
+
+
+class ThreadCreateRequest(BaseModel):
+    title: str = "New planning run"
+
+
+class ThreadUpdateRequest(BaseModel):
+    title: str | None = None
+
+
+class ThreadDetailResponse(BaseModel):
+    thread: ConversationThread
+    messages: list[ConversationMessage]
+
+
+class MessageCreateRequest(BaseModel):
+    role: str
+    text: str
+
+
+class MessageResponse(BaseModel):
+    message: ConversationMessage
 
 
 class HealthResponse(BaseModel):
@@ -20,6 +53,7 @@ class ConnectAwsAccountRequest(BaseModel):
 class PlanRequest(BaseModel):
     prompt: str
     session_id: str = Field(default="default-session")
+    thread_id: str | None = None
 
 
 class PlanResponse(BaseModel):

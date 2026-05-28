@@ -4,6 +4,8 @@ import type {
   AuditEvent,
   BillingSummary,
   CloudAccount,
+  ConversationThread,
+  ThreadDetail,
   ToolCapsule,
   ToolDefinition,
   ToolOutput,
@@ -81,5 +83,33 @@ export const smartMcpApi = {
     request<{ approval: ApprovalRequest }>("/api/approvals", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+
+  streamChat: (payload: { prompt: string; session_id: string; thread_id?: string | null }) =>
+    fetch(`${API_BASE_URL}/api/chat/stream`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  listThreads: () => request<{ threads: ConversationThread[] }>("/api/threads"),
+
+  createThread: (payload: { title: string }) =>
+    request<{ thread: ConversationThread }>("/api/threads", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getThread: (threadId: string) => request<ThreadDetail>(`/api/threads/${threadId}`),
+
+  updateThread: (threadId: string, payload: { title?: string }) =>
+    request<{ thread: ConversationThread }>(`/api/threads/${threadId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  deleteThread: (threadId: string) =>
+    request<{ status: string; thread_id: string }>(`/api/threads/${threadId}`, {
+      method: "DELETE",
     }),
 };

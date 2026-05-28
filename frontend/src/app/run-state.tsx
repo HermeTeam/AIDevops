@@ -1,6 +1,14 @@
 import { createContext, useContext, useMemo, useState } from "react";
 
-import type { ApprovalRequest, ArtifactBundle, CloudAccount, ToolCapsule, ToolOutput } from "../api/types";
+import type {
+  ApprovalRequest,
+  ArtifactBundle,
+  CloudAccount,
+  ConversationMessage,
+  ConversationThread,
+  ToolCapsule,
+  ToolOutput,
+} from "../api/types";
 
 interface ToolCallRecord {
   toolName: string;
@@ -11,10 +19,14 @@ interface RunState {
   cloudAccount: CloudAccount | null;
   capsule: ToolCapsule | null;
   artifact: ArtifactBundle | null;
+  currentThread: ConversationThread | null;
+  threadMessages: ConversationMessage[];
   approvals: ApprovalRequest[];
   toolCalls: ToolCallRecord[];
   setCloudAccount: (cloudAccount: CloudAccount) => void;
   setRunResult: (capsule: ToolCapsule, artifact: ArtifactBundle) => void;
+  setCurrentThread: (thread: ConversationThread | null) => void;
+  setThreadMessages: (messages: ConversationMessage[]) => void;
   addToolCall: (toolName: string, result: ToolOutput) => void;
   addApproval: (approval: ApprovalRequest) => void;
 }
@@ -25,6 +37,8 @@ export function RunStateProvider({ children }: { children: React.ReactNode }) {
   const [cloudAccount, setCloudAccount] = useState<CloudAccount | null>(null);
   const [capsule, setCapsule] = useState<ToolCapsule | null>(null);
   const [artifact, setArtifact] = useState<ArtifactBundle | null>(null);
+  const [currentThread, setCurrentThread] = useState<ConversationThread | null>(null);
+  const [threadMessages, setThreadMessages] = useState<ConversationMessage[]>([]);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   const [toolCalls, setToolCalls] = useState<ToolCallRecord[]>([]);
 
@@ -33,9 +47,13 @@ export function RunStateProvider({ children }: { children: React.ReactNode }) {
       cloudAccount,
       capsule,
       artifact,
+      currentThread,
+      threadMessages,
       approvals,
       toolCalls,
       setCloudAccount,
+      setCurrentThread,
+      setThreadMessages,
       setRunResult(nextCapsule, nextArtifact) {
         setCapsule(nextCapsule);
         setArtifact(nextArtifact);
@@ -48,7 +66,7 @@ export function RunStateProvider({ children }: { children: React.ReactNode }) {
         setApprovals((current) => [approval, ...current]);
       },
     }),
-    [approvals, artifact, capsule, cloudAccount, toolCalls],
+    [approvals, artifact, capsule, cloudAccount, currentThread, threadMessages, toolCalls],
   );
 
   return <RunStateContext.Provider value={value}>{children}</RunStateContext.Provider>;

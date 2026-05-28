@@ -6,7 +6,7 @@
 **Дата:** 27 мая 2026  
 **Язык:** русский  
 **Статус:** draft for technical architecture and engineering handoff  
-**Основание:** `docs/Smart_MCP_Cloud_Control_Plane_BRD.md`, `docs/Smart_MCP_Cloud_Control_Plane_PRD.md`, `docs/Smart_MCP_UI_Best_Practices_Report_ru.md`  
+**Основание:** `docs/Smart_MCP_Cloud_Control_Plane_BRD.md`, `docs/Smart_MCP_Cloud_Control_Plane_PRD.md`, `docs/Smart_MCP_UI_Best_Practices_Report_ru.md`, `docs/UI_Smart_MCP_LLM_Chats_UI_UX_Best_Practices_Report_ru.md`  
 **Тип артефакта:** Full TRD / AI System TRD
 
 ---
@@ -15,7 +15,7 @@
 
 | Версия | Дата | Изменение | Основание |
 |---|---|---|---|
-| 0.1 | 27 мая 2026 | Первичная TRD-версия на основе BRD, PRD и UI best practices | BRD v1.0, PRD v0.1, UI report |
+| 0.1 | 27 мая 2026 | Первичная TRD-версия на основе BRD, PRD и UI best practices | BRD v1.0, PRD v0.1, UI reports |
 
 ---
 
@@ -101,7 +101,8 @@ TRD переводит продуктовые требования Smart MCP Clo
 | Approval | governance/review approvals for risky flows, even without direct cloud apply |
 | Audit | append-only preferred audit log for requests, routing, tool calls, policies, approvals, billing events |
 | Billing | subscriptions, usage tracking, balance/credits, ledger, payment webhook idempotency, restricted mode |
-| UI | Overview, Catalog, Entity Pages, Recommendations, Approvals, Audit, Billing, Policy Visibility |
+| UI | Overview, Catalog, Entity Pages, assistant thread, prompt controls, structured tool cards, artifact review surfaces, Recommendations, Approvals, Audit, Billing, Policy Visibility and recovery UX |
+| Conversation | user-agent dialog threads, message persistence with content parts, streaming SSE chat endpoint, thread history/resume, message lifecycle, retention and redaction rules |
 | AI Eval | intent classification, tool selection, dangerous-tool non-exposure, output quality evaluation |
 
 ### 4.2. Technical Out of Scope for MVP and First Commercial Release
@@ -327,6 +328,47 @@ Smart MCP Gateway
 | TR-FR-133 | UI must support search across agents, services, cloud accounts, environments, tool capsules, policies, findings, budgets, approvals, audit events, repos, runbooks and owners where data exists. | Should | Search test |
 | TR-FR-134 | UI must support drilldown pattern from summary to entity, evidence and action. | Must | UX acceptance test |
 | TR-FR-135 | Role-aware dashboards must share a common entity model and must not create separate siloed data models. | Must | Design/architecture review |
+| TR-FR-136 | UI must implement a conversation-first but not chat-only workflow: assistant thread launches the flow, while artifacts, findings, approvals and evidence open in structured surfaces rather than long freeform chat blobs. | Must | UX acceptance test |
+| TR-FR-137 | The primary assistant surface must provide first-run guidance through broad prompt starters, explicit capability/limitation copy and visible mode badges for AWS-first, plan-only and no-direct-apply constraints. | Must | UI acceptance test |
+| TR-FR-138 | Prompt input must support prompt controls appropriate for MVP scope, including examples, attachments readiness, scope/output hints and deterministic disabled/loading states. | Must | Interaction test |
+| TR-FR-139 | Tool calls, approval requests, artifact generation and similar high-value events must render as structured cards/widgets with explicit states such as loading, partial, success, blocked, expired and error. | Must | Component contract test |
+| TR-FR-140 | UI must keep text summary separate from detailed evidence using progressive disclosure, with tabs, drawers, panels or expanders for Terraform, validation, findings, policy traces and audit payloads. | Must | UX acceptance test |
+| TR-FR-141 | When streaming responses are introduced, the UI must preserve reading position, avoid forced autoscroll-to-bottom and prefer section-by-section streaming with a jump-to-latest affordance where needed. | Should | Frontend interaction test |
+| TR-FR-142 | UI must provide recovery actions for key failure states, including retry, edit-and-resend, rebuild capsule, open billing for entitlement issues and open policy explanation for denied actions. | Must | Failure scenario test |
+| TR-FR-143 | Thread, capsule, artifact, approval and audit identifiers must remain linked in the UI model so users can replay context and navigate between conversation, evidence and governance surfaces. | Must | End-to-end navigation test |
+
+### 6.15. Conversation Persistence
+
+| ID | Requirement | Priority | Verification |
+|---|---|---|---|
+| TR-FR-150 | System must persist user-agent conversation threads scoped to organization, workspace, user and agent. | Must | Repository integration test |
+| TR-FR-151 | Each conversation message must preserve role, content parts, status, timestamps and links to capsule/artifact/audit where applicable. | Must | Schema validation |
+| TR-FR-152 | System must support listing user-accessible threads by workspace, status and agent with pagination. | Must | API contract test |
+| TR-FR-153 | System must support retrieving a full thread with ordered messages and linked entities. | Must | Integration test |
+| TR-FR-154 | System must support appending user, assistant, tool and system messages with sequence numbering. | Must | Repository test |
+| TR-FR-155 | Thread and message state must survive backend restarts once persistence adapter is enabled. | Must | Persistence regression test |
+| TR-FR-156 | System must support soft-archive and soft-delete of threads without losing audit data. | Must | Lifecycle test |
+| TR-FR-157 | Conversation data must follow retention rules by plan tier. | Must | Retention job test |
+| TR-FR-158 | Sensitive data in messages must be redacted or classified before durable storage. | Must | Redaction test |
+| TR-FR-159 | UI must be able to resume a previous planning run from stored thread state. | Should | End-to-end UX test |
+| TR-FR-160 | Thread title must be auto-generable from the first user prompt. | Should | UI acceptance test |
+| TR-FR-161 | Message content parts must support types: text, tool_call, tool_result, artifact_ref, capsule_ref, approval_ref, audit_ref, error and system_status. | Must | Content part validation |
+
+### 6.16. Streaming Chat Endpoint
+
+| ID | Requirement | Priority | Verification |
+|---|---|---|---|
+| TR-FR-170 | System must provide a streaming SSE endpoint for chat workflows. | Must | SSE contract test |
+| TR-FR-171 | Streaming endpoint must accept a prompt and optional thread/session identifiers and return SSE events. | Must | API contract test |
+| TR-FR-172 | Stream events must include text_delta, tool_call_start, tool_result, capsule_ref, artifact_ref, approval_ref, error and done events. | Must | Event contract test |
+| TR-FR-173 | Each stream event must carry message_id, thread_id and sequence number for client-side ordering. | Must | Schema validation |
+| TR-FR-174 | Streaming must emit events sequentially for intent classification, tool routing, capsule creation, artifact generation and per-tool results. | Must | Ordering test |
+| TR-FR-175 | Streaming must finalize the assistant message on completion and store all content parts for future replay. | Must | Persistence test |
+| TR-FR-176 | On error during streaming, the UI must preserve the user prompt, thread context and any partial results up to the failure point. | Must | Error resilience test |
+| TR-FR-177 | Streaming endpoint must apply the same policy, billing, RBAC and audit gates as synchronous endpoints. | Must | Gate integration test |
+| TR-FR-178 | Existing synchronous `/api/control-plane/plan` must remain functional and must store thread/messages when `thread_id` is provided. | Must | Backward compatibility test |
+| TR-FR-179 | SSE transport must handle proxy/CDN buffering by sending periodic keep-alive comments where needed. | Should | Network compatibility test |
+| TR-FR-180 | Streaming endpoint must support cancellation: client disconnect must trigger cleanup of partial state. | Should | Cancellation test |
 
 ---
 
@@ -391,6 +433,33 @@ Exact capacity targets are not specified in source documents and must be defined
 | TR-NFR-032 | Billing ledger operations must be testable as deterministic state transitions. |
 | TR-NFR-033 | Evaluation datasets must be versioned to detect regression in AI behavior. |
 
+### 7.6. UX accessibility and responsiveness
+
+| ID | Requirement | Target / Constraint | Verification |
+|---|---|---|---|
+| TR-NFR-040 | The assistant thread and surrounding controls must support keyboard-first operation. | Send, retry, open details, tab navigation and drawer interaction accessible without mouse | Keyboard accessibility test |
+| TR-NFR-041 | Icon-only controls must have text labels, tooltips or accessible names; status meaning must not rely on color alone. | WCAG AA-aligned labeling and contrast | Accessibility review |
+| TR-NFR-042 | UI must preserve readable layouts across desktop, tablet and mobile by keeping dense evidence surfaces outside narrow chat bubbles. | Desktop side panel or side-by-side, tablet collapsible drawer, mobile sheet/drawer pattern | Responsive layout test |
+| TR-NFR-043 | Rich chat surfaces that display long code, findings or policy evidence should support resize, maximize or equivalent expansion behavior where screen size permits. | Rich content not trapped in cramped popover-sized viewport | Frontend usability test |
+
+### 7.7. Streaming performance
+
+| ID | Requirement | Target | Verification |
+|---|---|---|---|
+| TR-NFR-050 | First text_delta event latency after prompt submission | < 800 ms p95 | Load test |
+| TR-NFR-051 | Time from first text_delta to done event for MVP templates | < 3 min | Scenario test |
+| TR-NFR-052 | SSE event throughput | 10+ events/sec during active generation | Throughput test |
+| TR-NFR-053 | Connection stability | 99% of streams complete without transport error for run under 5 min | Reliability test |
+
+### 7.8. Conversation storage scalability
+
+| ID | Requirement | Target | Verification |
+|---|---|---|---|
+| TR-NFR-060 | Thread list query latency | < 500 ms p95 for workspace with up to 1000 threads | Query test |
+| TR-NFR-061 | Message append write latency | < 100 ms p95 | Write test |
+| TR-NFR-062 | Full thread load with 200 messages | < 1 sec p95 | Load test |
+| TR-NFR-063 | Maximum messages per thread | configurable, default 200 | Config test |
+
 ---
 
 ## 8. External Interface Requirements
@@ -438,6 +507,23 @@ Exact capacity targets are not specified in source documents and must be defined
 | Security | GitHub permissions must be minimal and scoped to repositories/workspaces |
 | Open issue | Exact GitHub App vs token model requires design decision |
 
+### 8.6. Streaming Chat Interface
+
+| Field | Requirement |
+|---|---|
+| Purpose | Provide SSE-based streaming chat endpoint for assistant-driven workflows |
+| Protocol | Server-Sent Events (SSE) via text/event-stream |
+| Endpoint | `POST /api/chat/stream` |
+| Request | JSON with `prompt`, optional `thread_id` and `session_id` |
+| Events | text_delta, tool_call_start, tool_call_delta, tool_result, capsule_ref, artifact_ref, approval_ref, error, done |
+| Message preservation | All content parts stored on completion; failed messages preserve partial parts |
+| Error semantics | Same deterministic codes as sync endpoints; stream error events include reasonCode |
+| Cancellation | Client disconnect must trigger cleanup of partial assistant message state |
+| Keep-alive | Periodic comment lines when generation is slow, to prevent proxy timeout |
+| Versioning | Event schema version exposed in done event metadata |
+
+---
+
 ### 8.5. Payment Provider Interface
 
 | Field | Requirement |
@@ -481,6 +567,10 @@ This section defines implementation-facing logical contracts. Exact database sch
 | Payment Event | Payment provider webhook or payment state change |
 | Invoice / Receipt | Billing document reference and metadata |
 | Spending Limit | Budget guardrail for org/workspace/agent/time period |
+| Conversation Thread | User-agent dialog container scoped to workspace/user/agent |
+| Conversation Message | Individual message with role, content parts, status and entity links |
+| Message Content Part | Typed content block (text, tool_call, artifact_ref, capsule_ref, etc.) |
+| Stream Event | SSE event emitted during streaming chat workflow |
 
 ### 9.2. Tool Contract
 
@@ -706,7 +796,117 @@ Validation rules:
 - payment webhooks must not create duplicate ledger records for same idempotency key;
 - refunds and chargebacks must create compensating transactions rather than mutating original records.
 
-### 9.10. Data Retention Requirements
+### 9.10. Conversation Thread Contract
+
+Required fields:
+
+- `id`;
+- `organizationId`;
+- `workspaceId`;
+- `userId`;
+- `agentId`;
+- `title`;
+- `status`: active, archived, deleted;
+- `source`: assistant_ui, mcp_client, custom_sdk;
+- `latestMessageAt`;
+- `createdAt`;
+- `updatedAt`;
+- `metadata` where applicable.
+
+Validation rules:
+
+- thread must belong to exactly one workspace and user;
+- title fallback: first 80 characters of first user prompt or "New run";
+- archived/deleted threads must not appear in default user-facing lists;
+- deletion must be soft; hard delete only through retention job.
+
+### 9.11. Conversation Message Contract
+
+Required fields:
+
+- `id`;
+- `threadId`;
+- `organizationId`;
+- `workspaceId`;
+- `userId`;
+- `agentId`;
+- `role`: user, assistant, tool, system;
+- `contentParts`: list of typed content blocks;
+- `textSummary`;
+- `status`: pending, streaming, completed, failed, cancelled;
+- `parentMessageId` where applicable;
+- `branchId` where applicable;
+- `sequenceNumber`;
+- `createdAt`;
+- `completedAt` where applicable;
+- `metadata` where applicable.
+
+Validation rules:
+
+- sequence numbers must be unique and monotonic within a thread;
+- completed messages must not be marked as streaming;
+- failed messages must preserve partial content parts if available;
+- assistant message must have at least one content part on completion;
+- system messages must be non-user-visible in default message views.
+
+### 9.12. Message Content Part Contract
+
+Required fields:
+
+- `type`: text, tool_call, tool_result, artifact_ref, capsule_ref, approval_ref, audit_ref, error, system_status;
+- `text` where applicable;
+- `toolName` for tool_call/tool_result types;
+- `toolCallId` for tool_call/tool_result types;
+- `artifactId` for artifact_ref type;
+- `capsuleId` for capsule_ref type;
+- `approvalId` for approval_ref type;
+- `auditEventId` for audit_ref type;
+- `data` where applicable;
+- `warnings` where applicable;
+- `evidence` where applicable;
+- `status` where applicable.
+
+Validation rules:
+
+- tool_call parts must have toolName and toolCallId;
+- entity-ref parts must have the corresponding entity ID;
+- error parts must have text explaining the error;
+- artifact_ref, capsule_ref and approval_ref must point to existing entities.
+
+### 9.13. Stream Event Contract
+
+Required fields:
+
+- `event`: text_delta, tool_call_start, tool_call_delta, tool_result, capsule_ref, artifact_ref, approval_ref, error, done;
+- `messageId`;
+- `threadId`;
+- `data`;
+- `text` where applicable;
+- `toolName` where applicable;
+- `toolCallId` where applicable;
+- `sequence`: monotonic integer starting from 0.
+
+Validation rules:
+
+- events must arrive in ascending sequence order;
+- done event must be the final event in any stream;
+- error event must terminate the stream and free resources;
+- capsule_ref/artifact_ref/approval_ref events must include the entity id in data;
+- text_delta events must have non-empty text.
+
+### 9.14. Conversation Retention Requirements
+
+| Data type | MVP / default expectation |
+|---|---|
+| Conversation threads | 7-30 days Free/Team, 90 days Business, custom Enterprise |
+| Conversation messages | same as threads |
+| Message content parts | same as messages |
+| Attachments | shorter TTL unless attached to retained artifact |
+| Redacted raw content | configurable per plan |
+
+---
+
+### 9.15. General Data Retention Requirements
 
 | Data type | MVP / default expectation |
 |---|---|
@@ -737,6 +937,11 @@ Validation rules:
 | Model unavailable | Use configured fallback or ask clarification/reduce scope |
 | Cloud provider API failure | Return partial result with explicit unavailable evidence |
 | Audit write failure | Block mutating/future irreversible actions; allow safe diagnostic event path if possible |
+| Thread not found | Return not-found response; provide list of available threads |
+| Thread deleted | Return gone response; suggest creating new thread |
+| Message sequence conflict | Reject append; return last known sequence and suggest client retry |
+| Stream interrupted | Close SSE connection; preserve partial message; client may reconnect |
+| Stream timeout | Close SSE connection with timeout error; client may retry with same thread |
 
 ### 10.2. User-Visible Error Requirements
 
@@ -813,6 +1018,10 @@ Validation rules:
 | Security findings count | Security Engine | Dashboard |
 | Onboarding success/failure | Onboarding flow | Internal and support dashboard |
 | Billing health / low balance | Billing Service | Customer-visible and internal |
+| Prompt suggestion usage | Assistant UI runtime | Internal product-quality dashboard |
+| Retry/edit-and-resend rate | Assistant UI runtime | Internal product-quality dashboard |
+| Tool-card action CTR | UI analytics | Internal product-quality dashboard |
+| Time to first useful result | Cross-service journey metric | Internal and product dashboard |
 
 ### 13.2. Required Logs and Traces
 
@@ -922,6 +1131,7 @@ The following must block MVP release until resolved or explicitly deferred:
 - BRD: `docs/Smart_MCP_Cloud_Control_Plane_BRD.md`
 - PRD: `docs/Smart_MCP_Cloud_Control_Plane_PRD.md`
 - UI best practices: `docs/Smart_MCP_UI_Best_Practices_Report_ru.md`
+- LLM chat UI/UX best practices: `docs/UI_Smart_MCP_LLM_Chats_UI_UX_Best_Practices_Report_ru.md`
 
 ### Recommended Downstream Artifacts
 
@@ -1001,6 +1211,15 @@ The following are not defined in source documents and must be specified before e
 ### 19.2. Prompt Boundary Rules
 
 - Prompts must include task context, selected tool descriptions and policy mode only as needed.
+
+### 19.3. Chat UX and generative UI boundaries
+
+- The assistant thread must collect user intent and guide workflow transitions, but must not become the only surface for dense operational data.
+- High-value machine outputs such as Tool Capsule summaries, cost estimates, security findings, approval requests and artifact availability must render in structured UI blocks rather than only in prose.
+- Widgets/cards must complement the model response and must not duplicate the same content verbatim in both structured UI and message text.
+- Prompt starters and follow-up suggestions must be broad, task-oriented and context-aware rather than niche or decorative.
+- The system must not hide governance boundaries behind overly anthropomorphic assistant copy; blocked, hidden and approval-required states must remain explicit.
+- Recovery UX must preserve the user prompt and any successful partial artifact whenever a downstream tool or model step fails.
 - Prompts must not include cloud credentials, payment secrets or hidden policy internals.
 - Prompt instructions must not ask the model to decide whether to bypass policy.
 - Any model request involving cost/security output must preserve assumptions and evidence references.

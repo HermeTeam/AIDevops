@@ -150,3 +150,43 @@ export interface ApiErrorDetail {
   reasonCode: string;
   message: string;
 }
+
+export interface MessageContentPart {
+  type: string;
+  text?: string | null;
+  tool_name?: string | null;
+  tool_args?: Record<string, unknown> | null;
+  tool_status?: string | null;
+  tool_summary?: string | null;
+  capsule_id?: string | null;
+  artifact_id?: string | null;
+  audit_event_id?: string | null;
+}
+
+export interface ConversationMessage {
+  id: string;
+  thread_id: string;
+  role: string;
+  content_parts: MessageContentPart[];
+  created_at: string;
+}
+
+export interface ConversationThread {
+  id: string;
+  workspace_id: string;
+  organization_id: string;
+  user_id: string;
+  agent_id: string;
+  title: string;
+  status: string;
+  capsule_ids: string[];
+  artifact_ids: string[];
+  archived: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ThreadDetail {
+  thread: ConversationThread;
+  messages: ConversationMessage[];
+}
