@@ -1,0 +1,373 @@
+{
+  "generated_at": "2026-06-01T22:03:10+03:00",
+  "scope": "Official Alibaba Cloud managed and product-specific MCP servers documented in public Alibaba Cloud repositories and docs as of 2026-06-01.",
+  "related_components": [
+    {
+      "id": "alibabacloud-mcp-proxy",
+      "name": "Alibaba Cloud MCP Proxy",
+      "owner": "aliyun",
+      "kind": "proxy",
+      "source": "https://github.com/aliyun/alibabacloud-api-mcp-server/blob/main/README-PROXY-EN.md",
+      "config": {
+        "mcpServers": {
+          "alibabacloud": {
+            "command": "uvx",
+            "args": [
+              "alibabacloud.mcp-proxy@latest"
+            ]
+          }
+        }
+      },
+      "notes": [
+        "Recommended bridge for using local static credentials with the hosted OpenAPI MCP Server.",
+        "Can inject safety policy, handle token generation, retries, and telemetry view."
+      ]
+    },
+    {
+      "id": "alibabacloud-local-mcp-list",
+      "name": "Alibaba Cloud local MCP server list",
+      "owner": "aliyun",
+      "kind": "documentation-index",
+      "source": "https://github.com/aliyun/alibabacloud-api-mcp-server/blob/main/docs/local-mcp-servers-en.md",
+      "notes": [
+        "Official index of Alibaba Cloud product-specific local stdio MCP servers.",
+        "Useful as discovery metadata, but not itself an MCP server."
+      ]
+    },
+    {
+      "id": "alibabacloud-openapi-system-services",
+      "name": "Alibaba Cloud OpenAPI MCP system service families",
+      "owner": "aliyun",
+      "kind": "managed-service-family",
+      "source": "https://github.com/aliyun/alibabacloud-api-mcp-server/blob/main/README-EN.md",
+      "notes": [
+        "Documented service families inside the hosted OpenAPI MCP platform include Terraform Provider, Quota Center, Resource Search, ActionTrail AI, Permission Diagnostics, Governance Report, and Config Compliance Pack.",
+        "The README does not publish separate per-service MCP URLs, so they are tracked as capabilities of the managed platform rather than separate server entries."
+      ]
+    }
+  ],
+  "servers": [
+    {
+      "id": "alibabacloud-openapi-mcp-server-core",
+      "name": "Alibaba Cloud OpenAPI MCP Server Core",
+      "owner": "aliyun",
+      "status": "managed",
+      "transport": "remote-via-proxy",
+      "source": "https://github.com/aliyun/alibabacloud-api-mcp-server",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "alibabacloud-openapi": {
+            "command": "uvx",
+            "args": [
+              "alibabacloud.mcp-proxy@latest"
+            ]
+          }
+        }
+      },
+      "notes": [
+        "Official cloud-hosted OpenAPI MCP surface covering tens of thousands of Alibaba Cloud OpenAPIs.",
+        "Published endpoints: https://api.aliyun.com/mcp (China) and https://api.alibabacloud.com/mcp (International).",
+        "Supports SSE and streamable HTTP upstream, OAuth 2.0 auth, and is typically consumed locally through Alibaba Cloud MCP Proxy."
+      ]
+    },
+    {
+      "id": "alibabacloud-dms-mcp-server",
+      "name": "Alibaba Cloud DMS MCP Server",
+      "owner": "aliyun",
+      "status": "official",
+      "transport": "stdio",
+      "source": "https://github.com/aliyun/alibabacloud-dms-mcp-server",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "dms-mcp-server": {
+            "command": "uvx",
+            "args": [
+              "alibabacloud-dms-mcp-server@latest"
+            ],
+            "env": {
+              "ALIBABA_CLOUD_ACCESS_KEY_ID": "access_id",
+              "ALIBABA_CLOUD_ACCESS_KEY_SECRET": "access_key",
+              "ALIBABA_CLOUD_SECURITY_TOKEN": "sts_security_token optional, required when using STS Token"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Supports both multi-instance and single-database mode.",
+        "Single-database mode additionally uses CONNECTION_STRING=dbName@host:port.",
+        "DMS adds security controls, SQL audit, and NL2SQL capabilities across 40+ data source types."
+      ]
+    },
+    {
+      "id": "alibabacloud-dataworks-mcp-server",
+      "name": "DataWorks MCP Server",
+      "owner": "aliyun",
+      "status": "official",
+      "transport": "stdio",
+      "source": "https://github.com/aliyun/alibabacloud-dataworks-mcp-server",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "alibabacloud-dataworks-mcp-server": {
+            "command": "npx",
+            "args": [
+              "alibabacloud-dataworks-mcp-server"
+            ],
+            "env": {
+              "REGION": "your_dataworks_open_api_region_id_here",
+              "ALIBABA_CLOUD_ACCESS_KEY_ID": "your_alibaba_cloud_access_key_id",
+              "ALIBABA_CLOUD_ACCESS_KEY_SECRET": "your_alibaba_cloud_access_key_secret",
+              "TOOL_CATEGORIES": "optional_TOOL_CATEGORIES",
+              "TOOL_NAMES": "optional_TOOL_NAMES"
+            },
+            "disabled": false,
+            "autoApprove": []
+          }
+        }
+      },
+      "notes": [
+        "Official DataWorks OpenAPI MCP server published to npm.",
+        "Tool filtering is supported through TOOL_CATEGORIES and TOOL_NAMES."
+      ]
+    },
+    {
+      "id": "alibabacloud-devops-mcp-server",
+      "name": "Alibaba Cloud DevOps MCP Server",
+      "owner": "aliyun",
+      "status": "official",
+      "transport": "stdio-or-http-or-sse",
+      "source": "https://github.com/aliyun/alibabacloud-devops-mcp-server",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "yunxiao": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "alibabacloud-devops-mcp-server"
+            ],
+            "env": {
+              "YUNXIAO_ACCESS_TOKEN": "<YOUR_TOKEN>"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Official Yunxiao DevOps MCP server.",
+        "Supports stdio by default plus SSE and streamable-http in Docker/network mode.",
+        "Region edition uses YUNXIAO_API_BASE_URL for organization-specific domains.",
+        "Toolsets are supported via --toolsets or DEVOPS_TOOLSETS."
+      ]
+    },
+    {
+      "id": "alibaba-cloud-ops-mcp-server",
+      "name": "Alibaba Cloud Ops MCP Server",
+      "owner": "aliyun",
+      "status": "official",
+      "transport": "stdio-or-http-or-sse",
+      "source": "https://github.com/aliyun/alibaba-cloud-ops-mcp-server",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "alibaba-cloud-ops-mcp-server": {
+            "timeout": 600,
+            "command": "uvx",
+            "args": [
+              "alibaba-cloud-ops-mcp-server@latest"
+            ],
+            "env": {
+              "ALIBABA_CLOUD_ACCESS_KEY_ID": "Your Access Key ID",
+              "ALIBABA_CLOUD_ACCESS_KEY_SECRET": "Your Access Key SECRET"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Official CloudOps server covering ECS, VPC, RDS, OSS, CloudMonitor, local file operations, and deployment automation.",
+        "Supports stdio, SSE, and streamable-http via --transport.",
+        "Can be constrained by service list, visible tool whitelist, extra OpenAPI config, and code-deploy mode."
+      ]
+    },
+    {
+      "id": "alibabacloud-ack-mcp-server",
+      "name": "Alibaba Cloud ACK MCP Server",
+      "owner": "aliyun",
+      "status": "official",
+      "transport": "stdio-or-http-or-sse",
+      "source": "https://github.com/aliyun/alibabacloud-ack-mcp-server",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "ack-mcp-server": {
+            "command": "uvx",
+            "args": [
+              "alibabacloud-ack-mcp-server@latest"
+            ],
+            "env": {
+              "ACCESS_KEY_ID": "<ak>",
+              "ACCESS_KEY_SECRET": "<sk>"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Official ACK/Kubernetes-focused MCP server integrated with Alibaba Cloud Container AI Assistant.",
+        "Supports stdio, SSE, and HTTP deployment modes, plus Helm, Docker, binary, and MCP client integrations.",
+        "Write operations are gated behind --allow-write."
+      ]
+    },
+    {
+      "id": "alibabacloud-rds-openapi-mcp-server",
+      "name": "Alibaba Cloud RDS OpenAPI MCP Server",
+      "owner": "aliyun",
+      "status": "official",
+      "transport": "stdio-or-sse",
+      "source": "https://github.com/aliyun/alibabacloud-rds-openapi-mcp-server",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "rds-openapi": {
+            "type": "stdio",
+            "command": "uvx",
+            "args": [
+              "alibabacloud-rds-openapi-mcp-server@latest"
+            ],
+            "env": {
+              "ALIBABA_CLOUD_ACCESS_KEY_ID": "$you_access_id",
+              "ALIBABA_CLOUD_ACCESS_KEY_SECRET": "$you_access_key"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Official RDS-focused MCP server with OpenAPI tools and read-only SQL tools.",
+        "Cline examples also use SSE via the local server on /sse.",
+        "Server can expose write-capable tools only when explicitly enabled."
+      ]
+    },
+    {
+      "id": "alibabacloud-adbpg-mcp-server",
+      "name": "AnalyticDB PostgreSQL MCP Server",
+      "owner": "aliyun",
+      "status": "official",
+      "transport": "stdio-or-http",
+      "source": "https://github.com/aliyun/alibabacloud-adbpg-mcp-server",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "adbpg-mcp-server": {
+            "command": "uv",
+            "args": [
+              "run",
+              "adbpg-mcp-server",
+              "--transport",
+              "stdio"
+            ],
+            "env": {
+              "ADBPG_HOST": "host",
+              "ADBPG_PORT": "port",
+              "ADBPG_USER": "username",
+              "ADBPG_PASSWORD": "password",
+              "ADBPG_DATABASE": "database"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Official AnalyticDB for PostgreSQL MCP server.",
+        "Supports stdio and streamable HTTP transport.",
+        "Also bundles optional graphRAG and long-memory integrations when corresponding env vars are configured."
+      ]
+    },
+    {
+      "id": "alibabacloud-observability-mcp-server",
+      "name": "Alibaba Cloud Observability MCP Server",
+      "owner": "aliyun",
+      "status": "official",
+      "transport": "stdio-or-http-or-sse",
+      "source": "https://github.com/aliyun/alibabacloud-observability-mcp-server",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "alibaba_cloud_observability": {
+            "command": "./alibabacloud-observability-mcp-server",
+            "args": [
+              "start",
+              "--stdio"
+            ],
+            "env": {
+              "ALIBABA_CLOUD_ACCESS_KEY_ID": "<your_access_key_id>",
+              "ALIBABA_CLOUD_ACCESS_KEY_SECRET": "<your_access_key_secret>"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Official Observability MCP server rewritten in Go; releases ship as standalone binaries.",
+        "Supports stdio, SSE, and streamable-http with rich config.yaml control.",
+        "Covers SLS/CMS direct access plus PaaS observability through modular toolkits."
+      ]
+    },
+    {
+      "id": "mcp-server-esa",
+      "name": "ESA MCP Server",
+      "owner": "aliyun",
+      "status": "official",
+      "transport": "stdio",
+      "source": "https://github.com/aliyun/mcp-server-esa",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "esa-mcp-server": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "mcp-server-esa"
+            ],
+            "env": {
+              "ALIBABA_CLOUD_ACCESS_KEY_ID": "your AK",
+              "ALIBABA_CLOUD_ACCESS_KEY_SECRET": "your SK",
+              "ALIBABA_CLOUD_SECURITY_TOKEN": "optional, required when using STS Token"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Official Alibaba Cloud ESA MCP server for edge pages, edge routines, and site operations.",
+        "Also supports modular binaries: mcp-server-esa-pages, mcp-server-esa-er, and mcp-server-esa-site."
+      ]
+    },
+    {
+      "id": "alibabacloud-polardbx-mcp-server",
+      "name": "PolarDB-X MCP Server",
+      "owner": "aliyun",
+      "status": "official",
+      "transport": "stdio",
+      "source": "https://github.com/aliyun/alibabacloud-polardbx-mcp-server",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "polardbx-mcp": {
+            "command": "npx",
+            "args": [
+              "polardbx-mcp"
+            ],
+            "env": {
+              "POLARDB_X_HOST": "your_database_host",
+              "POLARDB_X_PORT": "your_database_port",
+              "POLARDB_X_USER": "your_database_user",
+              "POLARDB_X_PASSWORD": "your_database_password",
+              "POLARDB_X_DATABASE": "your_database_name"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Official PolarDB-X database MCP server published as a Node package.",
+        "Provides query, inspect database status, and command discovery tools plus schema resources."
+      ]
+    }
+  ]
+}
