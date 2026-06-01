@@ -1,0 +1,317 @@
+from __future__ import annotations
+
+from typing import Any
+
+from smart_mcp_control_plane.domain.models import (
+    AuditEventType,
+    HiddenTool,
+    IntentClassificationResult,
+    LLMInteraction,
+    LLMInteractionStatus,
+    PolicyDecisionType,
+    SessionProfile,
+    SessionToolContextStatus,
+    Tool,
+    ToolCapsuleSource,
+    ToolContextRequest,
+    ToolContextRequestStatus,
+    ToolOutput,
+    utc_now,
+)
+from smart_mcp_control_plane.services.control_plane import ControlPlaneService
+from smart_mcp_control_plane.services.errors import ServiceError, bad_request, forbidden, not_found
+from smart_mcp_control_plane.services.llm_client import LLMClient, LLMToolContextResponse, llm_unavailable
+from smart_mcp_control_plane.services.store import InMemoryStore
+
+
+GET_MORE_CONTEXT_TOOL = {
+    "name": "getMoreContext",
+    "description": "Передай в функцию getMoreContext расширенное описание задачи пользователя.",
+    "inputSchema": {
+        "type": "object",
+        "required": ["context_request_id", "task_description"],
+        "properties": {
+            "context_request_id": {"type": "string"},
+            "task_description": {"type": "string"},
+        },
+    },
+    "outputSchema": {"type": "object"},
+    "provider": "smartmcp",
+    "category": "session_control",
+}
+
+
+class ToolContextOrchestrator:
+    def __init__(self, *, store: InMemoryStore, control_plane: ControlPlaneService, llm_client: LLMClient) -> None:
+        self.store = store
+        self.control_plane = control_plane
+        self.llm_client = llm_client
+
+    def start_context_request(self, session_id: str) -> tuple[SessionProfile, ToolContextRequest, list[dict[str, Any]]]:
+        profile = self._get_or_create_profile(session_id)
+        if profile.current_context_request_id:
+            previous = self.store.tool_context_requests.get(profile.current_context_request_id)
+            if previous and previous.status != ToolContextRequestStatus.consumed:
+                previous.status = ToolContextRequestStatus.stale
+
+        request = ToolContextRequest(
+            session_id=session_id,
+            organization_id=self.control_plane.default_organization_id,
+            workspace_id=self.control_plane.default_workspace_id,
+            user_id=self.control_plane.default_user_id,
+            agent_id=self.control_plane.default_agent_id,
+            clarification_prompt="Передай в функцию getMoreContext расширенное описание задачи пользователя.",
+        )
+        self.store.tool_context_requests[request.id] = request
+        profile.status = SessionToolContextStatus.awaiting_context
+        profile.current_context_request_id = request.id
+        profile.current_capsule_id = None
+        profile.updated_at = utc_now()
+        self.control_plane.record_audit(
+            AuditEventType.llm_context_requested,
+            summary="Started session tool context request.",
+            data={"sessionId": session_id, "contextRequestId": request.id},
+        )
+        return profile, request, [GET_MORE_CONTEXT_TOOL]
+
+    async def complete_context_request(
+        self,
+        *,
+        session_id: str,
+        context_request_id: str,
+        task_description: str,
+    ) -> tuple[ToolOutput, SessionProfile, ToolContextRequest, dict[str, Any]]:
+        if not task_description.strip():
+            raise bad_request("empty_task_description", "Task description must not be empty.")
+        profile = self._require_profile(session_id)
+        request = self._require_current_request(profile, context_request_id)
+        workspace = self.store.workspaces[self.control_plane.default_workspace_id]
+        if workspace.balance <= 0:
+            raise forbidden("insufficient_balance", "Workspace is in restricted mode because balance is depleted.")
+
+        profile.status = SessionToolContextStatus.llm_processing
+        profile.last_user_task_context = task_description
+        profile.updated_at = utc_now()
+        request.task_description = task_description
+        self.control_plane.record_audit(
+            AuditEventType.llm_request_sent,
+            summary="Sent session context request to LLM.",
+            data={
+                "sessionId": session_id,
+                "contextRequestId": context_request_id,
+                "provider": self.llm_client.provider,
+                "model": self.llm_client.model,
+            },
+        )
+
+        try:
+            response = await self.llm_client.classify_tool_context(
+                session_id=session_id,
+                context_request_id=context_request_id,
+                task_description=task_description,
+                available_tools=list(self.store.tool_registry.values()),
+            )
+        except Exception as exc:
+            service_error = exc if isinstance(exc, ServiceError) else llm_unavailable("LLM provider failed during context classification.")
+            interaction = self._record_failed_interaction(
+                session_id=session_id,
+                context_request_id=context_request_id,
+                task_description=task_description,
+                error_message=str(exc),
+            )
+            request.llm_interaction_id = interaction.id
+            request.status = ToolContextRequestStatus.failed
+            request.completed_at = utc_now()
+            profile.status = SessionToolContextStatus.failed
+            profile.llm_interaction_ids.append(interaction.id)
+            profile.updated_at = utc_now()
+            self.control_plane.record_audit(
+                AuditEventType.llm_response_parse_failed,
+                summary="LLM context request failed.",
+                data={"sessionId": session_id, "contextRequestId": context_request_id, "llmInteractionId": interaction.id},
+                reason_code=service_error.reason_code,
+            )
+            raise service_error from exc
+
+        interaction = self._record_success_interaction(session_id=session_id, context_request_id=context_request_id, response=response)
+        intent = self._intent_from_llm(response)
+        candidate_tools = self._candidate_tools(response)
+        selected_tools, hidden_tools = self.control_plane.router.route(
+            workspace=workspace,
+            tools=candidate_tools,
+            intent=intent.intent,
+            workload_type=intent.workload_type,
+        )
+        hidden_tools = self._include_non_candidate_hidden_tools(candidate_tools, hidden_tools)
+        capsule = self.control_plane.create_capsule_from_intent(
+            session_id=session_id,
+            prompt=task_description,
+            intent=intent,
+            selected_tools=selected_tools,
+            hidden_tools=hidden_tools,
+            replacement_of=profile.current_capsule_id,
+            update_reason="llm_context_refresh",
+            source=ToolCapsuleSource.llm_assisted,
+        )
+
+        request.status = ToolContextRequestStatus.consumed
+        request.capsule_id = capsule.id
+        request.llm_interaction_id = interaction.id
+        request.completed_at = utc_now()
+        profile.status = SessionToolContextStatus.capsule_ready
+        profile.current_capsule_id = capsule.id
+        profile.llm_provider = response.provider
+        profile.llm_model = response.model
+        profile.llm_interaction_ids.append(interaction.id)
+        profile.updated_at = utc_now()
+        usage = response.usage.model_dump(mode="json")
+        self.control_plane.record_audit(
+            AuditEventType.llm_response_received,
+            summary="Received valid LLM tool context response.",
+            data={"sessionId": session_id, "contextRequestId": context_request_id, "llmInteractionId": interaction.id},
+        )
+        self.control_plane.record_audit(
+            AuditEventType.llm_usage_recorded,
+            summary="Recorded LLM token usage for session context.",
+            data={"llmInteractionId": interaction.id, "usage": usage, "model": response.model},
+        )
+        audit_event = self.control_plane.record_audit(
+            AuditEventType.session_capsule_refreshed,
+            summary="Refreshed session Tool Capsule from LLM-assisted context.",
+            capsule_id=capsule.id,
+            data={"contextRequestId": context_request_id, "selectedToolIds": capsule.selected_tool_ids},
+        )
+        output = ToolOutput(
+            status="ok",
+            summary="Created session Tool Capsule from enriched context.",
+            data={
+                "capsuleId": capsule.id,
+                "selectedToolNames": [tool.name for tool in selected_tools],
+                "hiddenToolNames": [hidden.name for hidden in hidden_tools],
+                "confidence": response.result.confidence,
+                "reasoningSummary": response.result.reasoning_summary,
+            },
+            evidence=["LLM suggestions were filtered by deterministic SmartMCP policy."],
+            warnings=[] if selected_tools else ["No tools were selected after policy filtering."],
+            policy_decision=PolicyDecisionType.allowed,
+            audit_event_id=audit_event.id,
+        )
+        return output, profile, request, usage
+
+    def list_tools_for_completed_context(self, *, session_id: str, context_request_id: str) -> tuple[SessionProfile, ToolContextRequest, list[Tool]]:
+        profile = self._require_profile(session_id)
+        request = self.store.tool_context_requests.get(context_request_id)
+        if request is None or request.session_id != session_id:
+            raise not_found("context_request_not_found", "Context request was not found.")
+        if request.status != ToolContextRequestStatus.consumed or not request.capsule_id:
+            raise bad_request("tool_context_required", "Context request has not produced a Tool Capsule.")
+        return profile, request, self.control_plane.list_tools(request.capsule_id)
+
+    def call_session_tool(self, *, session_id: str, tool_name: str, arguments: dict[str, Any]) -> ToolOutput:
+        profile = self._require_profile(session_id)
+        if not profile.current_capsule_id:
+            raise bad_request("tool_context_required", "Call getMoreContext before invoking concrete tools.")
+        return self.control_plane.call_tool(capsule_id=profile.current_capsule_id, tool_name=tool_name, arguments=arguments)
+
+    def _get_or_create_profile(self, session_id: str) -> SessionProfile:
+        profile = self.store.session_profiles.get(session_id)
+        if profile is not None:
+            return profile
+        profile = SessionProfile(
+            organization_id=self.control_plane.default_organization_id,
+            workspace_id=self.control_plane.default_workspace_id,
+            user_id=self.control_plane.default_user_id,
+            agent_id=self.control_plane.default_agent_id,
+            session_id=session_id,
+            llm_provider=self.llm_client.provider,
+            llm_model=self.llm_client.model,
+        )
+        self.store.session_profiles[session_id] = profile
+        return profile
+
+    def _require_profile(self, session_id: str) -> SessionProfile:
+        profile = self.store.session_profiles.get(session_id)
+        if profile is None:
+            raise bad_request("tool_context_required", "Start a session tool context request first.")
+        return profile
+
+    def _require_current_request(self, profile: SessionProfile, context_request_id: str) -> ToolContextRequest:
+        request = self.store.tool_context_requests.get(context_request_id)
+        if request is None or request.session_id != profile.session_id:
+            raise not_found("context_request_not_found", "Context request was not found.")
+        if profile.current_context_request_id != context_request_id or request.status == ToolContextRequestStatus.stale:
+            raise bad_request("stale_context_request", "Context request is stale. Start a new tools/list request.")
+        if request.status != ToolContextRequestStatus.awaiting_context:
+            raise bad_request("invalid_context_request_state", "Context request cannot be completed in its current state.")
+        return request
+
+    def _record_success_interaction(self, *, session_id: str, context_request_id: str, response: LLMToolContextResponse) -> LLMInteraction:
+        interaction = LLMInteraction(
+            session_id=session_id,
+            context_request_id=context_request_id,
+            provider=response.provider,
+            model=response.model,
+            request_prompt=response.request_prompt,
+            response_text=response.raw_response,
+            parsed_response=response.result.model_dump(mode="json"),
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
+            total_tokens=response.usage.total_tokens,
+            latency_ms=response.latency_ms,
+            status=LLMInteractionStatus.ok,
+        )
+        self.store.llm_interactions[interaction.id] = interaction
+        return interaction
+
+    def _record_failed_interaction(self, *, session_id: str, context_request_id: str, task_description: str, error_message: str) -> LLMInteraction:
+        interaction = LLMInteraction(
+            session_id=session_id,
+            context_request_id=context_request_id,
+            provider=self.llm_client.provider,
+            model=self.llm_client.model,
+            request_prompt=task_description,
+            status=LLMInteractionStatus.failed,
+            error_message=error_message,
+        )
+        self.store.llm_interactions[interaction.id] = interaction
+        return interaction
+
+    def _intent_from_llm(self, response: LLMToolContextResponse) -> IntentClassificationResult:
+        result = response.result
+        return IntentClassificationResult(
+            intent=result.intent,
+            cloud_provider=result.cloud_provider,
+            workload_type=result.workload_type,
+            risk_mode=result.risk_mode,
+            budget_limit_monthly=result.budget_limit_monthly,
+            confidence=result.confidence,
+            clarification_questions=result.clarification_questions,
+            extracted_keywords=[result.intent, result.workload_type, result.cloud_provider],
+        )
+
+    def _candidate_tools(self, response: LLMToolContextResponse) -> list[Tool]:
+        registry_by_name = {tool.name: tool for tool in self.store.tool_registry.values()}
+        selected_names = [name for name in response.result.selected_tool_names if name in registry_by_name]
+        if not selected_names:
+            return list(self.store.tool_registry.values())
+        return [registry_by_name[name] for name in selected_names]
+
+    def _include_non_candidate_hidden_tools(self, candidate_tools: list[Tool], hidden_tools: list[HiddenTool]) -> list[HiddenTool]:
+        hidden_ids = {hidden.tool_id for hidden in hidden_tools}
+        candidate_ids = {tool.id for tool in candidate_tools}
+        workspace = self.store.workspaces[self.control_plane.default_workspace_id]
+        augmented = list(hidden_tools)
+        for tool in self.store.tool_registry.values():
+            if tool.id in candidate_ids or tool.id in hidden_ids:
+                continue
+            decision = self.control_plane.router.policy_engine.evaluate(workspace, tool)
+            if decision.decision != PolicyDecisionType.allowed:
+                augmented.append(
+                    HiddenTool(
+                        tool_id=tool.id,
+                        name=tool.name,
+                        reason_code=decision.reason_code,
+                        human_reason=decision.human_reason,
+                    )
+                )
+        return augmented

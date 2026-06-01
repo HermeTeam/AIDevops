@@ -11,8 +11,8 @@ UI должен визуализировать текущий backend flow:
 - AWS read-only onboarding shell.
 - Planning prompt.
 - Intent classification result.
-- Tool Capsule with selected/hidden tools and TTL.
-- MCP-like `tools/list` and `tools/call`.
+- Tool Capsule with selected/hidden tools, TTL, source and versioning metadata.
+- MCP-like `tools/list` and `tools/call`, включая новый session-aware `getMoreContext` flow.
 - Artifact bundle: ADR, Terraform, validation, cost estimate, security findings.
 - Audit stream.
 - Billing summary.
@@ -40,6 +40,8 @@ UI должен визуализировать текущий backend flow:
 - `GET /api/threads/{thread_id}/messages`
 - `GET /mcp/tools/list/{capsule_id}`
 - `POST /mcp/tools/call/{capsule_id}`
+- `GET /mcp/sessions/{session_id}/tools/list`
+- `POST /mcp/sessions/{session_id}/tools/call`
 - `GET /api/tool-capsules/{capsule_id}`
 - `GET /api/artifacts/{artifact_id}`
 - `GET /api/audit-events`
@@ -52,6 +54,7 @@ UI должен визуализировать текущий backend flow:
 - Нет live AWS discovery.
 - Нет MongoDB persistence adapter.
 - Нет полноценной role-aware dashboard data aggregation.
+- Session-aware MCP flow не создает `ArtifactBundle` автоматически.
 
 UI MVP должен работать с этими ограничениями:
 
@@ -60,6 +63,25 @@ UI MVP должен работать с этими ограничениями:
 - использовать `audit-events` как системную activity source;
 - не обещать live cloud state там, где backend сейчас возвращает scaffold/synthetic summary.
 - не зависеть от наличия real-time streaming endpoint, но сохранить совместимость с будущим streaming runtime без forced autoscroll UX.
+- показывать, что после `getMoreContext` concrete tools могут появиться без artifact, а часть tool calls может вернуть `artifact_missing`.
+
+### 2.3. Новый session-aware MCP flow
+
+Для UI это важное отличие от старого vertical slice:
+
+1. `GET /mcp/sessions/{session_id}/tools/list` без query не возвращает готовые concrete tools.
+2. Backend возвращает только synthetic tool `getMoreContext` и `clarification_prompt`.
+3. UI должен передать в `POST /mcp/sessions/{session_id}/tools/call`:
+   - `context_request_id`
+   - `task_description`
+4. После успешного ответа UI получает:
+   - `state = capsule_ready`
+   - `capsule_id`
+   - `llm_usage`
+5. Затем UI может вызвать `GET /mcp/sessions/{session_id}/tools/list?context_request_id=...` и отрисовать concrete tools.
+6. Каждый новый вызов `GET /mcp/sessions/{session_id}/tools/list` без query снова сбрасывает flow в `awaiting_context`.
+
+Следствие для UX: MCP discovery теперь двухшаговый, а не одношаговый.
 
 ## 3. Выбранный frontend delivery model
 

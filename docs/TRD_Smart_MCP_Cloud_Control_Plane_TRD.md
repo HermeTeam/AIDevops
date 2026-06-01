@@ -16,6 +16,7 @@
 | Версия | Дата | Изменение | Основание |
 |---|---|---|---|
 | 0.1 | 27 мая 2026 | Первичная TRD-версия на основе BRD, PRD и UI best practices | BRD v1.0, PRD v0.1, UI reports |
+| 0.1.1 | 01 июня 2026 | Зафиксирован session-aware MCP/LLM Tool Capsule flow в backend MVP | Реализованные endpoints и tests |
 
 ---
 
@@ -187,7 +188,7 @@ Smart MCP Gateway
 | ID | Requirement | Priority | Verification |
 |---|---|---|---|
 | TR-FR-001 | Gateway must expose an MCP-compatible endpoint for supported AI clients and custom agents. | Must | MCP client integration test |
-| TR-FR-002 | Gateway must support `tools/list` using the active Tool Capsule, not the full registry. | Must | Contract test |
+| TR-FR-002 | Gateway must support `tools/list` using either the active Tool Capsule or the session-aware `getMoreContext` discovery flow, but must never expose the full registry directly. | Must | Contract test |
 | TR-FR-003 | Gateway must support `tools/call` proxying through auth, billing, policy and audit gates. | Must | Integration test |
 | TR-FR-004 | Gateway must return structured tool outputs with machine-readable status, summary and evidence fields. | Must | Schema validation |
 | TR-FR-005 | Gateway should notify or instruct clients about tool list changes where client/protocol mode supports it. | Should | Client compatibility test |
@@ -247,6 +248,25 @@ Smart MCP Gateway
 | TR-FR-057 | Capsule rebuild must be mandatory when intent, provider, workspace, cloud account, environment, policy mode, risk level, compliance constraint or workflow stage changes materially. | Must | Rebuild trigger scenario tests |
 | TR-FR-058 | Capsule patch may be used only when the intent and governance boundary remain unchanged and the user modifies parameters within the same task context. | Should | Patch scenario tests |
 | TR-FR-059 | Capsule updates must create a new capsule version or linked replacement with update reason recorded for audit. | Must | Audit/versioning test |
+
+### 6.6.1. MVP implementation note as of 01 June 2026
+
+Backend MVP currently supports both gateway modes in parallel:
+
+- legacy capsule-based endpoints:
+  - `GET /mcp/tools/list/{capsule_id}`
+  - `POST /mcp/tools/call/{capsule_id}`
+- new session-aware endpoints:
+  - `GET /mcp/sessions/{session_id}/tools/list`
+  - `POST /mcp/sessions/{session_id}/tools/call`
+
+Session-aware flow behavior in current implementation:
+
+1. first `tools/list` returns only synthetic tool `getMoreContext` plus `context_request_id`;
+2. `getMoreContext` triggers LLM classification and deterministic policy filtering;
+3. a new Tool Capsule is created with `source = llm_assisted`;
+4. concrete tools are available only through `GET /mcp/sessions/{session_id}/tools/list?context_request_id=...`;
+5. every new `tools/list` without query resets the session back to `awaiting_context`.
 
 ### 6.7. AWS Connector
 
