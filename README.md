@@ -40,6 +40,54 @@ OpenAPI: `http://127.0.0.1:8000/docs`
 pytest
 ```
 
+### Тестирование через MCP Inspector CLI
+
+Автоматизированный integration suite использует официальный `modelcontextprotocol/inspector` в CLI-режиме и тестовый stdio MCP-adapter `tests/fixtures/smart_mcp_inspector_stdio_server.py`.
+
+Покрываются сценарии:
+
+- `tools/list` для policy-filtered Tool Capsule;
+- успешный `tools/call` для разрешённых tools;
+- policy error для hidden tools.
+
+Требования:
+
+- Node.js с `npx`;
+- первый запуск скачивает официальный пакет `@modelcontextprotocol/inspector`.
+
+Запуск:
+
+```bash
+SMART_MCP_RUN_INSPECTOR_TESTS=1 pytest -m inspector
+```
+
+По умолчанию эти тесты пропускаются, чтобы обычный `pytest` не зависел от Node.js и сетевой установки npm-пакета.
+
+### Ручное тестирование через MCP Inspector UI
+
+Для интерактивной проверки Smart-MCP можно поднять тот же тестовый stdio MCP-adapter в UI Inspector.
+
+Запуск:
+
+```bash
+npx @modelcontextprotocol/inspector python tests/fixtures/smart_mcp_inspector_stdio_server.py
+```
+
+После запуска откройте UI Inspector в браузере и подключитесь к локальному stdio server process. Через вкладки Inspector можно проверить:
+
+- **Tools** — состав доступных tools, отсутствие `aws.apply_terraform` и `aws.delete_resource`;
+- **Tool call** — выполнение `planning.generate_architecture`, `cost.estimate_monthly`, `security.review_plan`;
+- **Policy behavior** — попытку вызова hidden tool и возврат детерминированной policy error;
+- **Structured output** — наличие `status`, `summary`, `data`, `policy_decision` в ответе tool call.
+
+Рекомендуемый ручной smoke flow:
+
+1. Запустить Inspector UI.
+2. Подключить `python tests/fixtures/smart_mcp_inspector_stdio_server.py` как stdio server.
+3. Убедиться, что в списке tools видны только безопасные plan/read tools.
+4. Вызвать `cost.estimate_monthly` и проверить structured result.
+5. Попробовать вызвать `aws.apply_terraform` и убедиться, что Inspector показывает policy error `hidden_tool`.
+
 Frontend checks:
 
 ```bash
