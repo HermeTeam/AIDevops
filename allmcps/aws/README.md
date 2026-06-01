@@ -2,6 +2,16 @@
 
 Собран каталог конфигураций MCP-серверов экосистемы Amazon AWS.
 
+## Что внутри:
+
+- 62 server entries
+- AWS-managed, AWS Labs и AWS-adjacent конфигурации
+- canonical MCP configs (stdio, http, remote-via-proxy)
+- source URLs, repo paths, notes по preview/deprecated/quirks
+- отдельно добавлены related_components для:
+Agent Toolkit for AWS / aws-core plugin
+mcp-proxy-for-aws
+
 ## Что покрыто
 
 - **AWS-managed / official**:
