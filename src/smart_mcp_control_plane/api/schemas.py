@@ -65,9 +65,26 @@ class ToolsListResponse(BaseModel):
     tools: list[dict[str, Any]]
 
 
+class SessionToolsListResponse(BaseModel):
+    tools: list[dict[str, Any]]
+    state: str
+    session_id: str
+    context_request_id: str | None = None
+    capsule_id: str | None = None
+    clarification_prompt: str | None = None
+
+
 class ToolCallRequest(BaseModel):
     tool_name: str
     arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class SessionToolCallResponse(BaseModel):
+    result: ToolOutput
+    state: str
+    context_request_id: str | None = None
+    capsule_id: str | None = None
+    llm_usage: dict[str, Any] | None = None
 
 
 class AuditListResponse(BaseModel):

@@ -9,9 +9,12 @@ from smart_mcp_control_plane.domain.models import (
     AuditEvent,
     CloudAccount,
     ClientIntegration,
+    LLMInteraction,
     Organization,
+    SessionProfile,
     Tool,
     ToolCapsule,
+    ToolContextRequest,
     User,
     Workspace,
 )
@@ -30,3 +33,6 @@ class InMemoryStore:
     artifacts: dict[str, ArtifactBundle] = field(default_factory=dict)
     audit_events: dict[str, AuditEvent] = field(default_factory=dict)
     approvals: dict[str, ApprovalRequest] = field(default_factory=dict)
+    session_profiles: dict[str, SessionProfile] = field(default_factory=dict)
+    tool_context_requests: dict[str, ToolContextRequest] = field(default_factory=dict)
+    llm_interactions: dict[str, LLMInteraction] = field(default_factory=dict)

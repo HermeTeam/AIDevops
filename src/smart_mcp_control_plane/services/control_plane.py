@@ -12,9 +12,11 @@ from smart_mcp_control_plane.domain.models import (
     BillingSummary,
     CloudAccount,
     HiddenTool,
+    IntentClassificationResult,
     PolicyDecisionType,
     Tool,
     ToolCapsule,
+    ToolCapsuleSource,
     ToolOutput,
 )
 from smart_mcp_control_plane.services.artifact_generator import ArtifactGenerator
@@ -93,7 +95,13 @@ class ControlPlaneService:
             },
         )
 
-        capsule = self._create_capsule(session_id=session_id, prompt=prompt, selected_tools=selected_tools, hidden_tools=hidden_tools, intent=intent)
+        capsule = self.create_capsule_from_intent(
+            session_id=session_id,
+            prompt=prompt,
+            intent=intent,
+            selected_tools=selected_tools,
+            hidden_tools=hidden_tools,
+        )
         artifact = self.artifact_generator.generate(workspace_id=workspace.id, capsule=capsule, prompt=prompt)
         self.store.artifacts[artifact.id] = artifact
         self._audit(
@@ -178,9 +186,22 @@ class ControlPlaneService:
         )
         return approval
 
-    def _create_capsule(self, *, session_id: str, prompt: str, selected_tools: list[Tool], hidden_tools: list[HiddenTool], intent) -> ToolCapsule:
+    def create_capsule_from_intent(
+        self,
+        *,
+        session_id: str,
+        prompt: str,
+        intent: IntentClassificationResult,
+        selected_tools: list[Tool],
+        hidden_tools: list[HiddenTool],
+        replacement_of: str | None = None,
+        update_reason: str = "initial",
+        source: ToolCapsuleSource = ToolCapsuleSource.rule_based,
+    ) -> ToolCapsule:
         fingerprint = sha256(f"{prompt}|{intent.intent}|{intent.workload_type}|{self.default_workspace_id}".encode()).hexdigest()
+        previous = self.store.capsules.get(replacement_of) if replacement_of else None
         capsule = ToolCapsule(
+            version=(previous.version + 1) if previous else 1,
             organization_id=self.default_organization_id,
             workspace_id=self.default_workspace_id,
             user_id=self.default_user_id,
@@ -193,15 +214,42 @@ class ControlPlaneService:
             risk_boundaries=["no_direct_apply", "dangerous_tools_hidden", "audit_required"],
             intent=intent,
             expires_at=datetime.now(UTC) + timedelta(minutes=self.capsule_ttl_minutes),
+            replacement_of=replacement_of,
+            update_reason=update_reason,
+            source=source,
         )
         self.store.capsules[capsule.id] = capsule
         self._audit(
             AuditEventType.capsule_created,
             summary="Created Tool Capsule for active planning session.",
             capsule_id=capsule.id,
-            data={"selectedToolIds": capsule.selected_tool_ids, "hiddenToolCount": len(hidden_tools)},
+            data={
+                "selectedToolIds": capsule.selected_tool_ids,
+                "hiddenToolCount": len(hidden_tools),
+                "source": capsule.source.value,
+                "replacementOf": replacement_of,
+            },
         )
         return capsule
+
+    def record_audit(
+        self,
+        event_type: AuditEventType,
+        *,
+        summary: str,
+        data: dict[str, Any],
+        capsule_id: str | None = None,
+        artifact_id: str | None = None,
+        reason_code: str | None = None,
+    ) -> AuditEvent:
+        return self._audit(
+            event_type,
+            summary=summary,
+            data=data,
+            capsule_id=capsule_id,
+            artifact_id=artifact_id,
+            reason_code=reason_code,
+        )
 
     def _require_capsule(self, capsule_id: str) -> ToolCapsule:
         capsule = self.store.capsules.get(capsule_id)

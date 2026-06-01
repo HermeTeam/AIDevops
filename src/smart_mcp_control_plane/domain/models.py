@@ -55,6 +55,37 @@ class AuditEventType(str, Enum):
     artifact_created = "artifact_created"
     tool_called = "tool_called"
     approval_requested = "approval_requested"
+    llm_context_requested = "llm_context_requested"
+    llm_request_sent = "llm_request_sent"
+    llm_response_received = "llm_response_received"
+    llm_response_parse_failed = "llm_response_parse_failed"
+    llm_usage_recorded = "llm_usage_recorded"
+    session_capsule_refreshed = "session_capsule_refreshed"
+
+
+class SessionToolContextStatus(str, Enum):
+    empty = "empty"
+    awaiting_context = "awaiting_context"
+    llm_processing = "llm_processing"
+    capsule_ready = "capsule_ready"
+    failed = "failed"
+
+
+class LLMInteractionStatus(str, Enum):
+    ok = "ok"
+    failed = "failed"
+
+
+class ToolContextRequestStatus(str, Enum):
+    awaiting_context = "awaiting_context"
+    consumed = "consumed"
+    stale = "stale"
+    failed = "failed"
+
+
+class ToolCapsuleSource(str, Enum):
+    rule_based = "rule_based"
+    llm_assisted = "llm_assisted"
 
 
 class BaseEntity(BaseModel):
@@ -162,6 +193,53 @@ class ToolCapsule(BaseEntity):
     expires_at: datetime
     replacement_of: str | None = None
     update_reason: str = "initial"
+    source: ToolCapsuleSource = ToolCapsuleSource.rule_based
+
+
+class SessionProfile(BaseEntity):
+    organization_id: str
+    workspace_id: str
+    user_id: str
+    agent_id: str
+    session_id: str
+    status: SessionToolContextStatus = SessionToolContextStatus.empty
+    current_context_request_id: str | None = None
+    current_capsule_id: str | None = None
+    last_user_task_context: str | None = None
+    llm_provider: str = "openrouter"
+    llm_model: str | None = None
+    llm_interaction_ids: list[str] = Field(default_factory=list)
+    updated_at: datetime = Field(default_factory=utc_now)
+
+
+class ToolContextRequest(BaseEntity):
+    session_id: str
+    organization_id: str
+    workspace_id: str
+    user_id: str
+    agent_id: str
+    status: ToolContextRequestStatus = ToolContextRequestStatus.awaiting_context
+    clarification_prompt: str
+    task_description: str | None = None
+    capsule_id: str | None = None
+    llm_interaction_id: str | None = None
+    completed_at: datetime | None = None
+
+
+class LLMInteraction(BaseEntity):
+    session_id: str
+    context_request_id: str
+    provider: str
+    model: str
+    request_prompt: str
+    response_text: str | None = None
+    parsed_response: dict[str, Any] | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    total_tokens: int | None = None
+    latency_ms: int | None = None
+    status: LLMInteractionStatus
+    error_message: str | None = None
 
 
 class CostEstimate(BaseModel):

@@ -3,10 +3,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from smart_mcp_control_plane.api.router import mount_router
 from smart_mcp_control_plane.config import settings
-from smart_mcp_control_plane.services.bootstrap import build_app_state
+from smart_mcp_control_plane.services.bootstrap import AppState, build_app_state
 
 
-def create_app() -> FastAPI:
+def create_app(app_state: AppState | None = None) -> FastAPI:
     app = FastAPI(title=settings.app_name, version="0.1.0")
     app.add_middleware(
         CORSMiddleware,
@@ -15,7 +15,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    app_state = build_app_state()
+    app_state = app_state or build_app_state()
     app.state.app_state = app_state
     mount_router(app, app_state)
 

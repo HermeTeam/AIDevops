@@ -18,11 +18,14 @@ from smart_mcp_control_plane.services.artifact_generator import ArtifactGenerato
 from smart_mcp_control_plane.services.control_plane import ControlPlaneService
 from smart_mcp_control_plane.services.conversation_repo import ConversationRepo, InMemoryConversationRepo
 from smart_mcp_control_plane.services.intent_classifier import IntentClassifier
+from smart_mcp_control_plane.services.llm_client import LLMClient, StaticLLMClient
 from smart_mcp_control_plane.services.mongo_conversation_repo import MongoConversationRepo
+from smart_mcp_control_plane.services.openrouter_llm_client import OpenRouterLLMClient
 from smart_mcp_control_plane.services.policy import PolicyEngine
 from smart_mcp_control_plane.services.router import SmartToolRouter
 from smart_mcp_control_plane.services.store import InMemoryStore
 from smart_mcp_control_plane.services.streaming import StreamingChatService
+from smart_mcp_control_plane.services.tool_context_orchestrator import ToolContextOrchestrator
 
 
 @dataclass
@@ -31,6 +34,8 @@ class AppState:
     streaming: StreamingChatService
     conversation_repo: ConversationRepo
     billing: BillingSummary
+    tool_context_orchestrator: ToolContextOrchestrator
+    llm_client: LLMClient
     mongo_repo: MongoConversationRepo | None = None
 
 
@@ -135,7 +140,7 @@ def _seed_tools() -> list[Tool]:
     ]
 
 
-def build_app_state() -> AppState:
+def build_app_state(llm_client: LLMClient | None = None) -> AppState:
     store = InMemoryStore()
     organization = Organization(name="Default Organization")
     workspace = Workspace(
@@ -176,6 +181,13 @@ def build_app_state() -> AppState:
         conversation_repo=conversation_repo,
         control_plane=service,
     )
+    if llm_client is None:
+        llm_client = StaticLLMClient() if settings.llm_provider == "static" else OpenRouterLLMClient(settings)
+    tool_context_orchestrator = ToolContextOrchestrator(
+        store=store,
+        control_plane=service,
+        llm_client=llm_client,
+    )
     billing = BillingSummary(
         workspace_id=workspace.id,
         balance=workspace.balance,
@@ -186,5 +198,7 @@ def build_app_state() -> AppState:
         streaming=streaming,
         conversation_repo=conversation_repo,
         billing=billing,
+        tool_context_orchestrator=tool_context_orchestrator,
+        llm_client=llm_client,
         mongo_repo=mongo,
     )

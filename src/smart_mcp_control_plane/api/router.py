@@ -15,6 +15,8 @@ from smart_mcp_control_plane.api.schemas import (
     MessageCreateRequest,
     MessageResponse,
     StreamChatRequest,
+    SessionToolCallResponse,
+    SessionToolsListResponse,
     ThreadCreateRequest,
     ThreadDetailResponse,
     ThreadListResponse,
@@ -37,6 +39,7 @@ from smart_mcp_control_plane.services.errors import ServiceError, not_found
 def create_router(app_state: AppState) -> APIRouter:
     router = APIRouter()
     service = app_state.service
+    tool_context_orchestrator = app_state.tool_context_orchestrator
     streaming = app_state.streaming
     conversation_repo = app_state.conversation_repo
     default_workspace = service.default_workspace_id
@@ -114,6 +117,84 @@ def create_router(app_state: AppState) -> APIRouter:
         try:
             result = service.call_tool(capsule_id=capsule_id, tool_name=payload.tool_name, arguments=payload.arguments)
             return ToolCallResponse(result=result)
+        except ServiceError as exc:
+            raise exc.to_http_exception() from exc
+
+    @router.get("/mcp/sessions/{session_id}/tools/list", response_model=SessionToolsListResponse, tags=["mcp"])
+    def list_session_tools(session_id: str, context_request_id: str | None = None) -> SessionToolsListResponse:
+        try:
+            if context_request_id is None:
+                profile, request, tools = tool_context_orchestrator.start_context_request(session_id)
+                return SessionToolsListResponse(
+                    tools=tools,
+                    state=profile.status.value,
+                    session_id=session_id,
+                    context_request_id=request.id,
+                    capsule_id=profile.current_capsule_id,
+                    clarification_prompt=request.clarification_prompt,
+                )
+            profile, request, tools = tool_context_orchestrator.list_tools_for_completed_context(
+                session_id=session_id,
+                context_request_id=context_request_id,
+            )
+            return SessionToolsListResponse(
+                tools=[
+                    {
+                        "name": tool.name,
+                        "description": tool.description,
+                        "inputSchema": tool.input_schema,
+                        "outputSchema": tool.output_schema,
+                        "provider": tool.provider,
+                        "category": tool.category,
+                    }
+                    for tool in tools
+                ],
+                state=profile.status.value,
+                session_id=session_id,
+                context_request_id=request.id,
+                capsule_id=request.capsule_id,
+                clarification_prompt=None,
+            )
+        except ServiceError as exc:
+            raise exc.to_http_exception() from exc
+
+    @router.post("/mcp/sessions/{session_id}/tools/call", response_model=SessionToolCallResponse, tags=["mcp"])
+    async def call_session_tool(session_id: str, payload: ToolCallRequest) -> SessionToolCallResponse:
+        try:
+            if payload.tool_name == "getMoreContext":
+                context_request_id = payload.arguments.get("context_request_id")
+                task_description = payload.arguments.get("task_description")
+                if not isinstance(context_request_id, str) or not isinstance(task_description, str):
+                    raise ServiceError(
+                        "invalid_tool_arguments",
+                        "getMoreContext requires context_request_id and task_description string arguments.",
+                        400,
+                    )
+                result, profile, request, usage = await tool_context_orchestrator.complete_context_request(
+                    session_id=session_id,
+                    context_request_id=context_request_id,
+                    task_description=task_description,
+                )
+                return SessionToolCallResponse(
+                    result=result,
+                    state=profile.status.value,
+                    context_request_id=request.id,
+                    capsule_id=request.capsule_id,
+                    llm_usage=usage,
+                )
+            result = tool_context_orchestrator.call_session_tool(
+                session_id=session_id,
+                tool_name=payload.tool_name,
+                arguments=payload.arguments,
+            )
+            profile = service.store.session_profiles[session_id]
+            return SessionToolCallResponse(
+                result=result,
+                state=profile.status.value,
+                context_request_id=profile.current_context_request_id,
+                capsule_id=profile.current_capsule_id,
+                llm_usage=None,
+            )
         except ServiceError as exc:
             raise exc.to_http_exception() from exc
 
