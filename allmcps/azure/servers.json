@@ -1,0 +1,179 @@
+{
+  "generated_at": "2026-06-01T21:15:30+03:00",
+  "scope": "Azure ecosystem MCP servers and closely related official Azure MCP delivery components documented in Microsoft public repositories and docs as of 2026-06-01.",
+  "related_components": [
+    {
+      "id": "azure-api-center-mcp-registry",
+      "name": "Azure MCP Server Registry / Azure API Center",
+      "owner": "azure",
+      "kind": "registry",
+      "source": "https://github.com/Azure/MCP",
+      "notes": [
+        "This is not a standalone MCP server implementation.",
+        "It documents Azure API Center as an enterprise MCP registry and discovery surface for remote MCP servers.",
+        "Useful for governance, discovery, partner onboarding, and API Management integration."
+      ]
+    },
+    {
+      "id": "azure-skills-plugin",
+      "name": "Azure Skills Plugin",
+      "owner": "microsoft",
+      "kind": "plugin",
+      "source": "https://github.com/microsoft/azure-skills",
+      "notes": [
+        "This is not a standalone MCP server.",
+        "It packages Azure skills plus MCP server configurations for Azure MCP Server and Foundry MCP."
+      ]
+    },
+    {
+      "id": "azure-mcp-archived-repo",
+      "name": "Azure/azure-mcp archived repository",
+      "owner": "azure",
+      "kind": "legacy-repository",
+      "source": "https://github.com/Azure/azure-mcp",
+      "notes": [
+        "Archived as of 2025-08-25.",
+        "The Azure MCP Server source of truth moved to microsoft/mcp under servers/Azure.Mcp.Server."
+      ]
+    }
+  ],
+  "servers": [
+    {
+      "id": "azure-mcp-server",
+      "name": "Azure MCP Server",
+      "owner": "microsoft",
+      "status": "ga",
+      "transport": "stdio-or-selfhosted-http",
+      "source": "https://github.com/microsoft/mcp/tree/main/servers/Azure.Mcp.Server",
+      "repo_path": "servers/Azure.Mcp.Server",
+      "config": {
+        "mcpServers": {
+          "Azure MCP Server": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "@azure/mcp@latest",
+              "server",
+              "start"
+            ],
+            "type": "stdio"
+          }
+        }
+      },
+      "notes": [
+        "Official all-in-one Azure MCP server with 200+ tools across 40+ Azure services.",
+        "Alternative official launch methods include dnx (NuGet), uvx (PyPI), and Docker.",
+        "Can also be self-hosted as a remote HTTP endpoint, for example on Azure Container Apps.",
+        "Supports sovereign clouds via --cloud or AZURE_CLOUD."
+      ]
+    },
+    {
+      "id": "azure-devops-remote-mcp-server",
+      "name": "Azure DevOps Remote MCP Server",
+      "owner": "azure-devops",
+      "status": "preview",
+      "transport": "streamable-http",
+      "source": "https://learn.microsoft.com/en-us/azure/devops/mcp-server/remote-mcp-server?view=azure-devops",
+      "repo_path": null,
+      "config": {
+        "servers": {
+          "ado-remote-mcp": {
+            "url": "https://mcp.dev.azure.com/{organization}",
+            "type": "http"
+          }
+        },
+        "inputs": []
+      },
+      "notes": [
+        "Hosted Azure DevOps endpoint; no local installation required.",
+        "Supports optional headers such as X-MCP-Toolsets, X-MCP-Readonly, X-MCP-Tools, and X-MCP-Insiders.",
+        "Currently documented as supported primarily in Visual Studio Code and Visual Studio due to Entra authentication requirements."
+      ]
+    },
+    {
+      "id": "azure-devops-local-mcp-server",
+      "name": "Azure DevOps Local MCP Server",
+      "owner": "microsoft",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/microsoft/azure-devops-mcp",
+      "repo_path": null,
+      "config": {
+        "inputs": [
+          {
+            "id": "ado_org",
+            "type": "promptString",
+            "description": "Azure DevOps organization name (e.g. 'contoso')"
+          }
+        ],
+        "servers": {
+          "ado": {
+            "type": "stdio",
+            "command": "npx",
+            "args": [
+              "-y",
+              "@azure-devops/mcp",
+              "${input:ado_org}"
+            ]
+          }
+        }
+      },
+      "notes": [
+        "Official local stdio Azure DevOps MCP server.",
+        "Remote server is now the recommended onboarding path.",
+        "Local server supports domains such as core, work, work-items, search, test-plans, repositories, wiki, pipelines, and advanced-security."
+      ]
+    },
+    {
+      "id": "foundry-mcp-server",
+      "name": "Foundry MCP Server",
+      "owner": "azure-ai-foundry",
+      "status": "preview",
+      "transport": "http",
+      "source": "https://learn.microsoft.com/en-us/azure/foundry/mcp/get-started",
+      "repo_path": null,
+      "config": {
+        "servers": {
+          "foundry-mcp-remote": {
+            "type": "http",
+            "url": "https://mcp.ai.azure.com"
+          }
+        }
+      },
+      "notes": [
+        "Cloud-hosted managed Foundry MCP endpoint.",
+        "Uses Microsoft Entra ID authentication.",
+        "Preview feature; Microsoft recommends this managed endpoint instead of the older local experimental implementation."
+      ]
+    },
+    {
+      "id": "foundry-mcp-server-legacy-local",
+      "name": "Azure AI Foundry MCP Server (legacy local experimental)",
+      "owner": "azure-ai-foundry",
+      "status": "deprecated",
+      "transport": "stdio",
+      "source": "https://github.com/azure-ai-foundry/mcp-foundry",
+      "repo_path": null,
+      "config": {
+        "servers": {
+          "mcp_foundry_server": {
+            "type": "stdio",
+            "command": "uvx",
+            "args": [
+              "--prerelease=allow",
+              "--from",
+              "git+https://github.com/azure-ai-foundry/mcp-foundry.git",
+              "run-azure-ai-foundry-mcp",
+              "--envFile",
+              "${workspaceFolder}/.env"
+            ]
+          }
+        }
+      },
+      "notes": [
+        "Experimental local implementation kept only as legacy reference.",
+        "Upstream explicitly states it has moved to the cloud and should be replaced by the managed Foundry MCP Server preview."
+      ]
+    }
+  ]
+}
