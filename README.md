@@ -103,13 +103,29 @@ npx @modelcontextprotocol/inspector python tests/fixtures/smart_mcp_inspector_st
 
 После запуска откройте UI Inspector в браузере.
 
-Если сервер настраивается через форму Inspector вручную, используйте именно такие поля:
+Если сервер настраивается через форму Inspector вручную, заполните поля **точно** так:
 
-- **Transport**: `stdio`
-- **Command**: `python`
-- **Arguments**: `tests/fixtures/smart_mcp_inspector_stdio_server.py`
+```
+┌─────────────────────────────────────────────────────────┐
+│  Transport Type:  [ stdio                          ▼ ]  │
+│  Command:         [ python                            ]  │
+│  Arguments:       [ tests/fixtures/smart_mcp_inspector… ]  │
+└─────────────────────────────────────────────────────────┘
+```
 
-Не нужно указывать `tools/list` в поле **Command**. Ошибка вида `spawn tools/list ENOENT` означает, что Inspector пытается запустить строку `tools/list` как исполняемый файл, то есть stdio-команда сконфигурирована неверно.
+| Поле | Значение | Что НЕ указывать |
+|---|---|---|
+| **Transport Type** | `stdio` | SSE, Streamable HTTP |
+| **Command** | `python` | `tools/list`, `tools/call`, путь к скрипту |
+| **Arguments** | `tests/fixtures/smart_mcp_inspector_stdio_server.py` | флаги, методы MCP |
+
+> ⚠️ **Частая ошибка:** если в поле **Command** указать `tools/list` или любой другой MCP-метод,
+> Inspector попытается выполнить его как системную команду и выдаст:
+> ```
+> Error in /stdio route: Error: spawn tools/list ENOENT
+> ```
+> Это означает, что stdio-команда сконфигурирована неверно. В поле **Command** должен быть
+> только интерпретатор (`python`, `node`, `uvx` и т.д.), а не MCP-метод.
 
 Через вкладки Inspector можно проверить:
 
