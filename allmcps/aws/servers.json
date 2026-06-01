@@ -1,0 +1,1559 @@
+{
+  "generated_at": "2026-06-01T20:42:37+03:00",
+  "scope": "AWS-managed servers, AWS Labs servers, and AWS-adjacent MCP endpoints/configurations documented by AWS repositories as of 2026-06-01.",
+  "related_components": [
+    {
+      "id": "agent-toolkit-aws-core-plugin",
+      "name": "Agent Toolkit for AWS / aws-core plugin",
+      "owner": "aws",
+      "kind": "plugin",
+      "source": "https://github.com/aws/agent-toolkit-for-aws/tree/main/plugins/aws-core",
+      "install": {
+        "claude_code": [
+          "/plugin marketplace add aws/agent-toolkit-for-aws",
+          "/plugin install aws-core@agent-toolkit-for-aws",
+          "/reload-plugins"
+        ],
+        "codex": [
+          "codex plugin marketplace add aws/agent-toolkit-for-aws"
+        ]
+      },
+      "notes": [
+        "This is not a standalone MCP server.",
+        "It bundles the managed AWS MCP Server configuration plus AWS skills."
+      ]
+    },
+    {
+      "id": "mcp-proxy-for-aws",
+      "name": "MCP Proxy for AWS",
+      "owner": "aws",
+      "kind": "proxy",
+      "source": "https://github.com/aws/mcp-proxy-for-aws",
+      "canonical_command": {
+        "command": "uvx",
+        "args": [
+          "mcp-proxy-for-aws@latest",
+          "https://aws-mcp.us-east-1.api.aws/mcp"
+        ]
+      },
+      "notes": [
+        "Required when MCP client cannot speak AWS IAM/SigV4 directly.",
+        "Common flags: --service, --profile, --region, --metadata, --read-only, --tool-timeout, --skip-auth."
+      ]
+    }
+  ],
+  "servers": [
+    {
+      "id": "aws-mcp-server",
+      "name": "AWS MCP Server",
+      "owner": "aws",
+      "status": "preview",
+      "transport": "remote-via-proxy",
+      "source": "https://github.com/aws/agent-toolkit-for-aws",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "aws": {
+            "command": "uvx",
+            "args": [
+              "mcp-proxy-for-aws@latest",
+              "https://aws-mcp.us-east-1.api.aws/mcp"
+            ]
+          }
+        }
+      },
+      "notes": [
+        "AWS-managed remote endpoint.",
+        "Can also pass --metadata AWS_REGION=<region> when needed."
+      ]
+    },
+    {
+      "id": "aws-knowledge-mcp-server",
+      "name": "AWS Knowledge MCP Server",
+      "owner": "aws",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://github.com/awslabs/mcp",
+      "repo_path": "src/aws-knowledge-mcp-server",
+      "config": {
+        "mcpServers": {
+          "aws-knowledge-mcp": {
+            "type": "http",
+            "url": "https://knowledge-mcp.global.api.aws"
+          }
+        }
+      },
+      "notes": [
+        "AWS-managed remote server."
+      ]
+    },
+    {
+      "id": "aws-documentation-mcp-server",
+      "name": "AWS Documentation MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-documentation-mcp-server",
+      "repo_path": "src/aws-documentation-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-documentation-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.aws-documentation-mcp-server@latest"],
+            "env": {
+              "FASTMCP_LOG_LEVEL": "ERROR",
+              "AWS_DOCUMENTATION_PARTITION": "aws"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "aws-iac-mcp-server",
+      "name": "AWS IaC MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-iac-mcp-server",
+      "repo_path": "src/aws-iac-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-iac-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.aws-iac-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": ["Upstream Cursor install link looked malformed; canonical config preserved here."]
+    },
+    {
+      "id": "ccapi-mcp-server",
+      "name": "AWS Cloud Control API MCP Server",
+      "owner": "awslabs",
+      "status": "deprecated",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/ccapi-mcp-server",
+      "repo_path": "src/ccapi-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.ccapi-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.ccapi-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": ["Deprecated upstream in favor of AWS IaC MCP Server."]
+    },
+    {
+      "id": "eks-mcp-server",
+      "name": "Amazon EKS MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/eks-mcp-server",
+      "repo_path": "src/eks-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.eks-mcp-server": {
+            "command": "uvx",
+            "args": [
+              "awslabs.eks-mcp-server@latest",
+              "--allow-write",
+              "--allow-sensitive-data-access"
+            ],
+            "env": {
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "ecs-mcp-server",
+      "name": "Amazon ECS MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/ecs-mcp-server",
+      "repo_path": "src/ecs-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.ecs-mcp-server": {
+            "command": "uvx",
+            "args": ["--from", "awslabs-ecs-mcp-server", "ecs-mcp-server"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "your-aws-region",
+              "FASTMCP_LOG_LEVEL": "ERROR",
+              "FASTMCP_LOG_FILE": "/path/to/ecs-mcp-server.log",
+              "ALLOW_WRITE": "false",
+              "ALLOW_SENSITIVE_DATA": "false"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "finch-mcp-server",
+      "name": "Finch MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/finch-mcp-server",
+      "repo_path": "src/finch-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.finch-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.finch-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "default",
+              "AWS_REGION": "us-west-2",
+              "FASTMCP_LOG_LEVEL": "INFO"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "aws-serverless-mcp-server",
+      "name": "AWS Serverless MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-serverless-mcp-server",
+      "repo_path": "src/aws-serverless-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-serverless-mcp-server": {
+            "command": "uvx",
+            "args": [
+              "awslabs.aws-serverless-mcp-server@latest",
+              "--allow-write",
+              "--allow-sensitive-data-access"
+            ],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "lambda-tool-mcp-server",
+      "name": "AWS Lambda Tool MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/lambda-tool-mcp-server",
+      "repo_path": "src/lambda-tool-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.lambda-tool-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.lambda-tool-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FUNCTION_PREFIX": "your-function-prefix",
+              "FUNCTION_LIST": "your-first-function, your-second-function",
+              "FUNCTION_TAG_KEY": "your-tag-key",
+              "FUNCTION_TAG_VALUE": "your-tag-value",
+              "FUNCTION_INPUT_SCHEMA_ARN_TAG_KEY": "your-function-tag-for-input-schema"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "aws-transform-mcp-server",
+      "name": "AWS Transform MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-transform-mcp-server",
+      "repo_path": "src/aws-transform-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-transform-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.aws-transform-mcp-server@latest"],
+            "env": {
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "aws-support-mcp-server",
+      "name": "AWS Support MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-support-mcp-server",
+      "repo_path": "src/aws-support-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-support-mcp-server": {
+            "command": "uvx",
+            "args": [
+              "-m",
+              "awslabs.aws-support-mcp-server@latest",
+              "--debug",
+              "--log-file",
+              "./logs/mcp_support_server.log"
+            ],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "bedrock-kb-retrieval-mcp-server",
+      "name": "Amazon Bedrock Knowledge Bases Retrieval MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/bedrock-kb-retrieval-mcp-server",
+      "repo_path": "src/bedrock-kb-retrieval-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.bedrock-kb-retrieval-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.bedrock-kb-retrieval-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-profile-name",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR",
+              "KB_INCLUSION_TAG_KEY": "optional-tag-key-to-filter-kbs",
+              "BEDROCK_KB_RERANKING_ENABLED": "false"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "amazon-kendra-index-mcp-server",
+      "name": "Amazon Kendra Index MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/amazon-kendra-index-mcp-server",
+      "repo_path": "src/amazon-kendra-index-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.amazon-kendra-index-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.amazon-kendra-index-mcp-server@latest"],
+            "env": {
+              "AWS_REGION": "us-east-1",
+              "KEND_INDEX_ID": "your-kendra-index-id",
+              "KEND_ROLE_ARN": "your-kendra-role-arn",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "amazon-qbusiness-anonymous-mcp-server",
+      "name": "Amazon Q Business MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/amazon-qbusiness-anonymous-mcp-server",
+      "repo_path": "src/amazon-qbusiness-anonymous-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.amazon-qbusiness-anonymous-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.amazon-qbusiness-anonymous-mcp-server@latest"],
+            "env": {
+              "QBUSINESS_APP_ID": "your-qbusiness-app-id",
+              "QBUSINESS_USER_ID": "your-user-id",
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": ["Anonymous-access variant published under this repo path."]
+    },
+    {
+      "id": "amazon-qindex-mcp-server",
+      "name": "Amazon Q Index MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/amazon-qindex-mcp-server",
+      "repo_path": "src/amazon-qindex-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.amazon-qindex-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.amazon-qindex-mcp-server@latest"],
+            "env": {
+              "AWS_REGION": "us-east-1",
+              "QINDEX_ID": "your-qindex-id",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "aws-bedrock-custom-model-import-mcp-server",
+      "name": "AWS Bedrock Custom Model Import MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-bedrock-custom-model-import-mcp-server",
+      "repo_path": "src/aws-bedrock-custom-model-import-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-bedrock-custom-model-import-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.aws-bedrock-custom-model-import-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "BEDROCK_MODEL_IMPORT_S3_BUCKET": "your-s3-bucket-name",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "amazon-bedrock-agentcore-mcp-server",
+      "name": "AWS Bedrock AgentCore MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/amazon-bedrock-agentcore-mcp-server",
+      "repo_path": "src/amazon-bedrock-agentcore-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.amazon-bedrock-agentcore-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.amazon-bedrock-agentcore-mcp-server@latest"],
+            "env": {
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "amazon-translate-mcp-server",
+      "name": "Amazon Translate MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/amazon-translate-mcp-server",
+      "repo_path": "src/amazon-translate-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.amazon-translate-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.amazon-translate-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "sagemaker-ai-mcp-server",
+      "name": "Amazon SageMaker AI MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/sagemaker-ai-mcp-server",
+      "repo_path": "src/sagemaker-ai-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.sagemaker-ai-mcp-server": {
+            "command": "uvx",
+            "args": [
+              "awslabs.sagemaker-ai-mcp-server@latest",
+              "--allow-write",
+              "--allow-sensitive-data-access"
+            ],
+            "env": {
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "dynamodb-mcp-server",
+      "name": "Amazon DynamoDB MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/dynamodb-mcp-server",
+      "repo_path": "src/dynamodb-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.dynamodb-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.dynamodb-mcp-server@latest"],
+            "env": {
+              "DDB-MCP-READONLY": "true",
+              "AWS_PROFILE": "default",
+              "AWS_REGION": "us-west-2",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "postgres-mcp-server",
+      "name": "Amazon Aurora PostgreSQL MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/postgres-mcp-server",
+      "repo_path": "src/postgres-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.postgres-mcp-server": {
+            "command": "uvx",
+            "args": [
+              "awslabs.postgres-mcp-server@latest",
+              "--connection-string",
+              "postgresql://[username]:[password]@[host]:[port]/[database]"
+            ],
+            "env": {
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": ["Upstream examples also showed autoStart=true / transportType=stdio for some clients."]
+    },
+    {
+      "id": "mysql-mcp-server",
+      "name": "Amazon Aurora MySQL MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/mysql-mcp-server",
+      "repo_path": "src/mysql-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.mysql-mcp-server": {
+            "command": "uvx",
+            "args": [
+              "awslabs.mysql-mcp-server@latest",
+              "--resource_arn",
+              "[your data]",
+              "--secret_arn",
+              "[your data]",
+              "--database",
+              "[your data]",
+              "--region",
+              "[your data]",
+              "--readonly",
+              "True"
+            ],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "aurora-dsql-mcp-server",
+      "name": "Amazon Aurora DSQL MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aurora-dsql-mcp-server",
+      "repo_path": "src/aurora-dsql-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aurora-dsql-mcp-server": {
+            "command": "uvx",
+            "args": [
+              "awslabs.aurora-dsql-mcp-server@latest",
+              "--cluster_endpoint",
+              "[your dsql cluster endpoint]",
+              "--region",
+              "[your dsql cluster region, e.g. us-east-1]",
+              "--database_user",
+              "[your dsql username]",
+              "--profile",
+              "default"
+            ],
+            "env": {
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "documentdb-mcp-server",
+      "name": "Amazon DocumentDB MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/documentdb-mcp-server",
+      "repo_path": "src/documentdb-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.documentdb-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.documentdb-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": ["Upstream install links showed some package-name noise; canonical package name normalized here."]
+    },
+    {
+      "id": "amazon-neptune-mcp-server",
+      "name": "Amazon Neptune MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/amazon-neptune-mcp-server",
+      "repo_path": "src/amazon-neptune-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.amazon-neptune-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.amazon-neptune-mcp-server@latest"],
+            "env": {
+              "NEPTUNE_ENDPOINT": "https://your-neptune-cluster-id.region.neptune.amazonaws.com:8182",
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "amazon-keyspaces-mcp-server",
+      "name": "Amazon Keyspaces MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/amazon-keyspaces-mcp-server",
+      "repo_path": "src/amazon-keyspaces-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.amazon-keyspaces-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.amazon-keyspaces-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "timestream-for-influxdb-mcp-server",
+      "name": "Amazon Timestream for InfluxDB MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/timestream-for-influxdb-mcp-server",
+      "repo_path": "src/timestream-for-influxdb-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.timestream-for-influxdb-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.timestream-for-influxdb-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "s3-tables-mcp-server",
+      "name": "AWS S3 Tables MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/s3-tables-mcp-server",
+      "repo_path": "src/s3-tables-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.s3-tables-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.s3-tables-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "redshift-mcp-server",
+      "name": "Amazon Redshift MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/redshift-mcp-server",
+      "repo_path": "src/redshift-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.redshift-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.redshift-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "default",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "INFO"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "oracle-mcp-server",
+      "name": "Amazon RDS Oracle MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/oracle-mcp-server",
+      "repo_path": "src/oracle-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.oracle-mcp-server": {
+            "command": "uvx",
+            "args": [
+              "awslabs.oracle-mcp-server@latest",
+              "--db_endpoint",
+              "[your data]",
+              "--secret_arn",
+              "[your data]",
+              "--database",
+              "[your data]",
+              "--region",
+              "[your data]"
+            ],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "aws-iot-sitewise-mcp-server",
+      "name": "AWS IoT SiteWise MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-iot-sitewise-mcp-server",
+      "repo_path": "src/aws-iot-sitewise-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-iot-sitewise-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.aws-iot-sitewise-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "mssql-mcp-server",
+      "name": "Amazon RDS MSSQL MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/mssql-mcp-server",
+      "repo_path": "src/mssql-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.mssql-mcp-server": {
+            "command": "uvx",
+            "args": [
+              "awslabs.mssql-mcp-server@latest",
+              "--resource_arn",
+              "[your data]",
+              "--secret_arn",
+              "[your data]",
+              "--database",
+              "[your data]",
+              "--region",
+              "[your data]",
+              "--readonly",
+              "True"
+            ],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": ["Upstream Cursor link contained encoding noise; canonical config preserved here."]
+    },
+    {
+      "id": "aws-appsync-mcp-server",
+      "name": "AWS AppSync MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-appsync-mcp-server",
+      "repo_path": "src/aws-appsync-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-appsync-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.aws-appsync-mcp-server@latest", "--allow-write"],
+            "env": {
+              "AWS_PROFILE": "default",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "elasticache-mcp-server",
+      "name": "Amazon ElastiCache MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/elasticache-mcp-server",
+      "repo_path": "src/elasticache-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.elasticache-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.elasticache-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "default",
+              "AWS_REGION": "us-west-2",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "valkey-mcp-server",
+      "name": "Amazon ElastiCache / MemoryDB for Valkey MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/valkey-mcp-server",
+      "repo_path": "src/valkey-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.valkey-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.valkey-mcp-server@latest"],
+            "env": {
+              "VALKEY_HOST": "127.0.0.1",
+              "VALKEY_PORT": "6379",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "memcached-mcp-server",
+      "name": "Amazon ElastiCache for Memcached MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/memcached-mcp-server",
+      "repo_path": "src/memcached-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.memcached-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.memcached-mcp-server@latest"],
+            "env": {
+              "MEMCACHED_HOST": "your-memcached-host",
+              "MEMCACHED_PORT": "11211",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "iam-mcp-server",
+      "name": "AWS IAM MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/iam-mcp-server",
+      "repo_path": "src/iam-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.iam-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.iam-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "openapi-mcp-server",
+      "name": "OpenAPI MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/openapi-mcp-server",
+      "repo_path": "src/openapi-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.openapi-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.openapi-mcp-server@latest"],
+            "env": {
+              "API_NAME": "your-api-name",
+              "API_BASE_URL": "https://api.example.com",
+              "API_SPEC_URL": "https://api.example.com/openapi.json",
+              "LOG_LEVEL": "ERROR",
+              "ENABLE_PROMETHEUS": "false",
+              "ENABLE_OPERATION_PROMPTS": "true",
+              "UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN": "5.0",
+              "UVICORN_GRACEFUL_SHUTDOWN": "true"
+            }
+          }
+        }
+      },
+      "notes": ["AWS-adjacent utility maintained in AWS Labs, not tied to a single AWS service."]
+    },
+    {
+      "id": "amazon-sns-sqs-mcp-server",
+      "name": "Amazon SNS / SQS MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/amazon-sns-sqs-mcp-server",
+      "repo_path": "src/amazon-sns-sqs-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.amazon-sns-sqs-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.amazon-sns-sqs-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "amazon-mq-mcp-server",
+      "name": "Amazon MQ MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/amazon-mq-mcp-server",
+      "repo_path": "src/amazon-mq-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.amazon-mq-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.amazon-mq-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "stepfunctions-tool-mcp-server",
+      "name": "AWS Step Functions Tool MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/stepfunctions-tool-mcp-server",
+      "repo_path": "src/stepfunctions-tool-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.stepfunctions-tool-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.stepfunctions-tool-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "STATE_MACHINE_PREFIX": "your-state-machine-prefix",
+              "STATE_MACHINE_LIST": "your-first-state-machine, your-second-state-machine",
+              "STATE_MACHINE_TAG_KEY": "your-tag-key",
+              "STATE_MACHINE_TAG_VALUE": "your-tag-value",
+              "STATE_MACHINE_INPUT_SCHEMA_ARN_TAG_KEY": "your-state-machine-tag-for-input-schema"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "aws-location-mcp-server",
+      "name": "Amazon Location Service MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-location-mcp-server",
+      "repo_path": "src/aws-location-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-location-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.aws-location-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "aws-pricing-mcp-server",
+      "name": "AWS Pricing MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-pricing-mcp-server",
+      "repo_path": "src/aws-pricing-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-pricing-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.aws-pricing-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "cloudwatch-mcp-server",
+      "name": "Amazon CloudWatch MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/cloudwatch-mcp-server",
+      "repo_path": "src/cloudwatch-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.cloudwatch-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.cloudwatch-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "[The AWS Profile Name to use for AWS access]",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "prometheus-mcp-server",
+      "name": "AWS Managed Prometheus MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/prometheus-mcp-server",
+      "repo_path": "src/prometheus-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.prometheus-mcp-server": {
+            "command": "uvx",
+            "args": [
+              "awslabs.prometheus-mcp-server@latest",
+              "--url",
+              "https://aps-workspaces.us-east-1.amazonaws.com/workspaces/ws-<Workspace ID>",
+              "--region",
+              "<Your AWS Region>",
+              "--profile",
+              "<Your CLI Profile [default] if no profile is used>"
+            ],
+            "env": {
+              "AWS_PROFILE": "<Your CLI Profile [default] if no profile is used>",
+              "FASTMCP_LOG_LEVEL": "DEBUG"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "billing-cost-management-mcp-server",
+      "name": "AWS Billing and Cost Management MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/billing-cost-management-mcp-server",
+      "repo_path": "src/billing-cost-management-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.billing-cost-management-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.billing-cost-management-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "aws-healthomics-mcp-server",
+      "name": "AWS HealthOmics MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-healthomics-mcp-server",
+      "repo_path": "src/aws-healthomics-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-healthomics-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.aws-healthomics-mcp-server@latest"],
+            "env": {
+              "AWS_REGION": "us-east-1",
+              "AWS_PROFILE": "your-profile",
+              "FASTMCP_LOG_LEVEL": "WARNING"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "healthimaging-mcp-server",
+      "name": "AWS HealthImaging MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/healthimaging-mcp-server",
+      "repo_path": "src/healthimaging-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.healthimaging-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.healthimaging-mcp-server@latest"],
+            "env": {
+              "AWS_REGION": "us-east-1",
+              "AWS_PROFILE": "your-profile",
+              "FASTMCP_LOG_LEVEL": "WARNING"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "healthlake-mcp-server",
+      "name": "AWS HealthLake MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/healthlake-mcp-server",
+      "repo_path": "src/healthlake-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.healthlake-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.healthlake-mcp-server@latest"],
+            "env": {
+              "AWS_REGION": "us-east-1",
+              "AWS_PROFILE": "your-profile",
+              "FASTMCP_LOG_LEVEL": "WARNING"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "aws-api-mcp-server",
+      "name": "AWS API MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-api-mcp-server",
+      "repo_path": "src/aws-api-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-api-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.aws-api-mcp-server@latest"],
+            "env": {
+              "AWS_REGION": "us-east-1"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "document-loader-mcp-server",
+      "name": "Document Loader MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/document-loader-mcp-server",
+      "repo_path": "src/document-loader-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.document-loader-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.document-loader-mcp-server@latest"],
+            "env": {
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": ["AWS-adjacent utility in AWS Labs."]
+    },
+    {
+      "id": "aws-dataprocessing-mcp-server",
+      "name": "AWS Data Processing MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-dataprocessing-mcp-server",
+      "repo_path": "src/aws-dataprocessing-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-dataprocessing-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.aws-dataprocessing-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "cloudwatch-applicationsignals-mcp-server",
+      "name": "Amazon CloudWatch Application Signals MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/cloudwatch-applicationsignals-mcp-server",
+      "repo_path": "src/cloudwatch-applicationsignals-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.cloudwatch-applicationsignals-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.cloudwatch-applicationsignals-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "[The AWS Profile Name to use for AWS access]",
+              "AWS_REGION": "[The AWS region to run in]",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            },
+            "timeout": 60
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "well-architected-security-mcp-server",
+      "name": "AWS Well-Architected Security Assessment Tool MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/well-architected-security-mcp-server",
+      "repo_path": "src/well-architected-security-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.well-architected-security-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.well-architected-security-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "cloudtrail-mcp-server",
+      "name": "AWS CloudTrail MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/cloudtrail-mcp-server",
+      "repo_path": "src/cloudtrail-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.cloudtrail-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.cloudtrail-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "[The AWS Profile Name to use for AWS access]",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": ["Upstream also showed a Docker run variant for some clients."]
+    },
+    {
+      "id": "aws-for-sap-management-mcp-server",
+      "name": "AWS Systems Manager for SAP MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-for-sap-management-mcp-server",
+      "repo_path": "src/aws-for-sap-management-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-for-sap-management-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.aws-for-sap-management-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-east-1",
+              "FASTMCP_LOG_LEVEL": "ERROR"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "aws-network-mcp-server",
+      "name": "AWS Core Network MCP Server",
+      "owner": "awslabs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/aws-network-mcp-server",
+      "repo_path": "src/aws-network-mcp-server",
+      "config": {
+        "mcpServers": {
+          "awslabs.aws-network-mcp-server": {
+            "command": "uvx",
+            "args": ["awslabs.aws-network-mcp-server@latest"],
+            "env": {
+              "AWS_PROFILE": "your-aws-profile",
+              "AWS_REGION": "us-west-2"
+            },
+            "disabled": false,
+            "autoApprove": []
+          }
+        }
+      },
+      "notes": ["Windows variant in upstream uses uv tool run --from ... .exe."]
+    },
+    {
+      "id": "sagemaker-unified-studio-spark-troubleshooting-mcp-server",
+      "name": "SageMaker Unified Studio Spark Troubleshooting MCP Server",
+      "owner": "aws",
+      "status": "preview",
+      "transport": "remote-via-proxy",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/sagemaker-unified-studio-spark-troubleshooting-mcp-server",
+      "repo_path": "src/sagemaker-unified-studio-spark-troubleshooting-mcp-server",
+      "config": {
+        "mcpServers": {
+          "sagemaker-unified-studio-mcp-troubleshooting": {
+            "type": "stdio",
+            "command": "uvx",
+            "args": [
+              "mcp-proxy-for-aws@latest",
+              "https://sagemaker-unified-studio-mcp.us-east-1.api.aws/spark-troubleshooting/mcp",
+              "--service",
+              "sagemaker-unified-studio-mcp",
+              "--profile",
+              "smus-mcp-profile",
+              "--region",
+              "us-east-1",
+              "--read-timeout",
+              "180"
+            ],
+            "timeout": 180000,
+            "disabled": false
+          }
+        }
+      },
+      "notes": ["Remote AWS-managed preview endpoint reached through MCP Proxy for AWS."]
+    },
+    {
+      "id": "sagemaker-unified-studio-spark-code-recommendation-mcp-server",
+      "name": "SageMaker Unified Studio Spark Code Recommendation MCP Server",
+      "owner": "aws",
+      "status": "preview",
+      "transport": "remote-via-proxy",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/sagemaker-unified-studio-spark-troubleshooting-mcp-server",
+      "repo_path": "src/sagemaker-unified-studio-spark-troubleshooting-mcp-server",
+      "config": {
+        "mcpServers": {
+          "sagemaker-unified-studio-mcp-code-rec": {
+            "type": "stdio",
+            "command": "uvx",
+            "args": [
+              "mcp-proxy-for-aws@latest",
+              "https://sagemaker-unified-studio-mcp.us-east-1.api.aws/spark-code-recommendation/mcp",
+              "--service",
+              "sagemaker-unified-studio-mcp",
+              "--profile",
+              "smus-mcp-profile",
+              "--region",
+              "us-east-1",
+              "--read-timeout",
+              "180"
+            ],
+            "timeout": 180000,
+            "disabled": false
+          }
+        }
+      },
+      "notes": ["Separate endpoint published in the same troubleshooting README."]
+    },
+    {
+      "id": "sagemaker-unified-studio-spark-upgrade-mcp-server",
+      "name": "SageMaker Unified Studio Spark Upgrade MCP Server",
+      "owner": "aws",
+      "status": "preview",
+      "transport": "remote-via-proxy",
+      "source": "https://github.com/awslabs/mcp/tree/main/src/sagemaker-unified-studio-spark-upgrade-mcp-server",
+      "repo_path": "src/sagemaker-unified-studio-spark-upgrade-mcp-server",
+      "config": {
+        "mcpServers": {
+          "spark-upgrade": {
+            "type": "stdio",
+            "command": "uvx",
+            "args": [
+              "mcp-proxy-for-aws@latest",
+              "https://sagemaker-unified-studio-mcp.us-east-1.api.aws/spark-upgrade/mcp",
+              "--service",
+              "sagemaker-unified-studio-mcp",
+              "--profile",
+              "spark-upgrade-profile",
+              "--region",
+              "us-east-1",
+              "--read-timeout",
+              "180"
+            ],
+            "timeout": 180000,
+            "disabled": false
+          }
+        }
+      },
+      "notes": ["Remote AWS-managed preview endpoint reached through MCP Proxy for AWS."]
+    },
+    {
+      "id": "opensearch-mcp-server-py",
+      "name": "Amazon OpenSearch MCP Server (external reference)",
+      "owner": "external",
+      "status": "external",
+      "transport": "unknown",
+      "source": "https://github.com/opensearch-project/opensearch-mcp-server-py",
+      "repo_path": null,
+      "config": null,
+      "notes": ["Referenced from AWS Labs README as an external project; no canonical config snippet was provided in the AWS sources reviewed."]
+    }
+  ]
+}
