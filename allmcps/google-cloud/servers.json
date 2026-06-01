@@ -1,0 +1,1265 @@
+{
+  "generated_at": "2026-06-01T20:57:02+03:00",
+  "scope": "Google Cloud managed remote MCP servers and official Google/Google Cloud open-source MCP servers documented in public Google sources as of 2026-06-01.",
+  "related_components": [
+    {
+      "id": "google-mcp-index",
+      "name": "google/mcp",
+      "owner": "google",
+      "kind": "index-repository",
+      "source": "https://github.com/google/mcp",
+      "notes": [
+        "Index repository for official Google MCP servers.",
+        "Points to both managed remote servers and open-source local servers."
+      ]
+    },
+    {
+      "id": "google-cloud-remote-mcp-config-pattern",
+      "name": "Generic Google Cloud remote MCP config pattern",
+      "owner": "google-cloud",
+      "kind": "configuration-pattern",
+      "source": "https://docs.cloud.google.com/mcp/configure-mcp-ai-application",
+      "config": {
+        "mcpServers": {
+          "example-google-cloud-server": {
+            "httpUrl": "https://SERVICE.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Used primarily by Gemini CLI and related Google clients.",
+        "Some products require explicit OAuth scopes or custom OAuth client configuration depending on the MCP host."
+      ]
+    }
+  ],
+  "servers": [
+    {
+      "id": "agent-registry-mcp-server",
+      "name": "Agent Registry MCP Server",
+      "owner": "google-cloud",
+      "status": "preview",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "agent-registry": {
+            "httpUrl": "https://agentregistry.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": ["Managed remote MCP server."]
+    },
+    {
+      "id": "alloydb-mcp-server",
+      "name": "AlloyDB for PostgreSQL MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "alloydb": {
+            "httpUrl": "https://alloydb.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": ["Regional preview pattern is https://alloydb.REGION.rep.googleapis.com/mcp."]
+    },
+    {
+      "id": "apigee-api-hub-mcp-server",
+      "name": "Apigee API Hub MCP Server",
+      "owner": "google-cloud",
+      "status": "preview",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "apigee-api-hub": {
+            "httpUrl": "https://apihub.REGION.rep.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": ["Replace REGION with supported regional location."]
+    },
+    {
+      "id": "app-lifecycle-manager-mcp-server",
+      "name": "App Lifecycle Manager MCP Server",
+      "owner": "google-cloud",
+      "status": "preview",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "app-lifecycle-manager": {
+            "httpUrl": "https://saasservicemgmt.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "bigquery-mcp-server",
+      "name": "BigQuery MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "bigquery": {
+            "httpUrl": "https://bigquery.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "bigquery-data-transfer-mcp-server",
+      "name": "BigQuery Data Transfer Service MCP Server",
+      "owner": "google-cloud",
+      "status": "preview",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "bigquery-datatransfer": {
+            "httpUrl": "https://bigquerydatatransfer.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "bigquery-migration-mcp-server",
+      "name": "BigQuery Migration Service MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "bigquery-migration": {
+            "httpUrl": "https://bigquerymigration.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "bigtable-mcp-server",
+      "name": "Bigtable MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "bigtable": {
+            "httpUrl": "https://bigtableadmin.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "cloud-asset-inventory-mcp-server",
+      "name": "Cloud Asset Inventory MCP Server",
+      "owner": "google-cloud",
+      "status": "preview",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "cloud-asset-inventory": {
+            "httpUrl": "https://cloudasset.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "filestore-mcp-server",
+      "name": "Filestore MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "filestore": {
+            "httpUrl": "https://file.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "cloud-run-remote-mcp-server",
+      "name": "Cloud Run Remote MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "cloud-run-remote": {
+            "httpUrl": "https://run.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": ["Managed remote Cloud Run MCP endpoint."]
+    },
+    {
+      "id": "cloud-storage-remote-mcp-server",
+      "name": "Cloud Storage Remote MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "cloud-storage-remote": {
+            "httpUrl": "https://storage.googleapis.com/storage/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "customer-experience-agent-studio-mcp-server",
+      "name": "Customer Experience Agent Studio MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "cx-agent-studio": {
+            "httpUrl": "https://ces.us.rep.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": ["Published as regional REP endpoint in docs."]
+    },
+    {
+      "id": "cloud-sql-mcp-server",
+      "name": "Cloud SQL MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "cloud-sql": {
+            "httpUrl": "https://sqladmin.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": ["Single endpoint covers MySQL, PostgreSQL, and SQL Server variants."]
+    },
+    {
+      "id": "cloud-logging-remote-mcp-server",
+      "name": "Cloud Logging MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "cloud-logging-remote": {
+            "httpUrl": "https://logging.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "cloud-monitoring-mcp-server",
+      "name": "Cloud Monitoring MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "cloud-monitoring": {
+            "httpUrl": "https://monitoring.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "cloud-product-registry-mcp-server",
+      "name": "Cloud Product Registry MCP Server",
+      "owner": "google-cloud",
+      "status": "preview",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "cloud-product-registry": {
+            "httpUrl": "https://cloudproductregistry.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "cloud-trace-mcp-server",
+      "name": "Cloud Trace MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "cloud-trace": {
+            "httpUrl": "https://cloudtrace.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "compute-engine-mcp-server",
+      "name": "Compute Engine MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "compute-engine": {
+            "httpUrl": "https://compute.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "database-insights-mcp-server",
+      "name": "Database Insights MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "database-insights": {
+            "httpUrl": "https://databaseinsights.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "datastream-mcp-server",
+      "name": "Datastream MCP Server",
+      "owner": "google-cloud",
+      "status": "preview",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "datastream": {
+            "httpUrl": "https://datastream.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "database-center-mcp-server",
+      "name": "Database Center MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "database-center": {
+            "httpUrl": "https://databasecenter.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "database-migration-service-mcp-server",
+      "name": "Database Migration Service MCP Server",
+      "owner": "google-cloud",
+      "status": "preview",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "database-migration-service": {
+            "httpUrl": "https://datamigration.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "dataproc-mcp-server",
+      "name": "Managed Service for Apache Spark MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "dataproc": {
+            "httpUrl": "https://dataproc.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "knowledge-catalog-mcp-server",
+      "name": "Knowledge Catalog MCP Server",
+      "owner": "google-cloud",
+      "status": "preview",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "knowledge-catalog": {
+            "httpUrl": "https://dataplex.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": ["Docs refer to Knowledge Catalog under Dataplex endpoint."]
+    },
+    {
+      "id": "error-reporting-mcp-server",
+      "name": "Error Reporting MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "error-reporting": {
+            "httpUrl": "https://clouderrorreporting.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "firestore-remote-mcp-server",
+      "name": "Firestore MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "firestore-remote": {
+            "httpUrl": "https://firestore.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "gke-remote-mcp-server",
+      "name": "GKE Remote MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "gke-remote": {
+            "httpUrl": "https://container.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "google-secops-remote-mcp-server",
+      "name": "Google Security Operations MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "google-secops-remote": {
+            "httpUrl": "https://chronicle.REGION.rep.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": ["Replace REGION with supported SecOps regional endpoint."]
+    },
+    {
+      "id": "composer-mcp-server",
+      "name": "Managed Service for Apache Airflow MCP Server",
+      "owner": "google-cloud",
+      "status": "preview",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "composer": {
+            "httpUrl": "https://composer.REGION.rep.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": ["Replace REGION with supported Composer regional endpoint."]
+    },
+    {
+      "id": "managed-kafka-mcp-server",
+      "name": "Managed Service for Apache Kafka MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "managed-kafka": {
+            "httpUrl": "https://managedkafka.REGION.rep.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": ["Replace REGION with supported Kafka regional endpoint."]
+    },
+    {
+      "id": "memorystore-mcp-server",
+      "name": "Memorystore MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "memorystore-redis": {
+            "httpUrl": "https://redis.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Redis and Redis Cluster use https://redis.googleapis.com/mcp.",
+        "Valkey uses https://memorystore.googleapis.com/mcp."
+      ]
+    },
+    {
+      "id": "network-intelligence-center-mcp-server",
+      "name": "Network Intelligence Center MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "network-intelligence-center": {
+            "httpUrl": "https://networkmanagement.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "oracle-database-google-cloud-mcp-server",
+      "name": "Oracle Database@Google Cloud MCP Server",
+      "owner": "google-cloud",
+      "status": "preview",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "oracle-database-google-cloud": {
+            "httpUrl": "https://oracledatabase.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "pubsub-mcp-server",
+      "name": "Pub/Sub MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "pubsub": {
+            "httpUrl": "https://pubsub.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "resource-manager-mcp-server",
+      "name": "Resource Manager MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "resource-manager": {
+            "httpUrl": "https://cloudresourcemanager.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "spanner-mcp-server",
+      "name": "Spanner MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "spanner": {
+            "httpUrl": "https://spanner.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "gemini-cloud-assist-remote-mcp-server",
+      "name": "Gemini Cloud Assist MCP Server",
+      "owner": "google-cloud",
+      "status": "preview",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "gemini_cloud_assist": {
+            "httpUrl": "https://geminicloudassist.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "oauth": {
+              "scopes": [
+                "https://www.googleapis.com/auth/cloud-platform"
+              ]
+            },
+            "timeout": 600000
+          }
+        }
+      },
+      "notes": ["Preview server; official repo also documents the same remote endpoint."]
+    },
+    {
+      "id": "gemini-enterprise-agent-platform-mcp-server",
+      "name": "Gemini Enterprise Agent Platform MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "gemini-enterprise-agent-platform-models": {
+            "httpUrl": "https://aiplatform.googleapis.com/mcp/models",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": [
+        "This is a family of toolset endpoints, not a single endpoint.",
+        "Primary toolsets: generate, predict, notebook, endpoints, models, tuning, retrieval, evaluation, prompts.",
+        "Endpoint patterns include global, region-specific, and rep multi-region variants."
+      ]
+    },
+    {
+      "id": "agent-search-mcp-server",
+      "name": "Agent Search MCP Server",
+      "owner": "google-cloud",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.cloud.google.com/mcp/supported-products",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "agent-search": {
+            "httpUrl": "https://discoveryengine.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "application-design-center-mcp-server",
+      "name": "Application Design Center MCP Server",
+      "owner": "googlecloudplatform",
+      "status": "preview",
+      "transport": "http",
+      "source": "https://github.com/GoogleCloudPlatform/gemini-cloud-assist-mcp",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "application_design_center": {
+            "httpUrl": "https://designcenter.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "oauth": {
+              "scopes": [
+                "https://www.googleapis.com/auth/cloud-platform"
+              ]
+            },
+            "timeout": 600000
+          }
+        }
+      },
+      "notes": [
+        "Documented in Gemini Cloud Assist MCP repo as paired remote endpoint.",
+        "Private Preview per upstream repository notice."
+      ]
+    },
+    {
+      "id": "developer-knowledge-mcp-server",
+      "name": "Developer Knowledge MCP Server",
+      "owner": "google",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://developers.google.com/knowledge/mcp",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "google-developer-knowledge": {
+            "httpUrl": "https://developerknowledge.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "oauth": {
+              "scopes": [
+                "https://www.googleapis.com/auth/cloud-platform"
+              ]
+            },
+            "timeout": 30000,
+            "headers": {
+              "x-goog-user-project": "PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Google-managed remote server for official developer documentation.",
+        "Can also be authenticated with an API key in supported clients."
+      ]
+    },
+    {
+      "id": "gcloud-mcp-server",
+      "name": "gcloud MCP Server",
+      "owner": "googleapis",
+      "status": "preview",
+      "transport": "stdio",
+      "source": "https://github.com/googleapis/gcloud-mcp",
+      "repo_path": "packages/gcloud-mcp",
+      "config": {
+        "mcpServers": {
+          "gcloud": {
+            "command": "npx",
+            "args": ["-y", "@google-cloud/gcloud-mcp"]
+          }
+        }
+      },
+      "notes": ["Uses local gcloud CLI credentials and permissions."]
+    },
+    {
+      "id": "observability-mcp-server",
+      "name": "Google Cloud Observability MCP Server",
+      "owner": "googleapis",
+      "status": "preview",
+      "transport": "stdio",
+      "source": "https://github.com/googleapis/gcloud-mcp",
+      "repo_path": "packages/observability-mcp",
+      "config": {
+        "mcpServers": {
+          "observability": {
+            "command": "npx",
+            "args": ["-y", "@google-cloud/observability-mcp"]
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "storage-mcp-server",
+      "name": "Google Cloud Storage MCP Server",
+      "owner": "googleapis",
+      "status": "preview",
+      "transport": "stdio",
+      "source": "https://github.com/googleapis/gcloud-mcp",
+      "repo_path": "packages/storage-mcp",
+      "config": {
+        "mcpServers": {
+          "storage": {
+            "command": "npx",
+            "args": ["-y", "@google-cloud/storage-mcp"]
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "backupdr-mcp-server",
+      "name": "Backup and Disaster Recovery MCP Server",
+      "owner": "googleapis",
+      "status": "preview",
+      "transport": "stdio",
+      "source": "https://github.com/googleapis/gcloud-mcp",
+      "repo_path": "packages/backupdr-mcp",
+      "config": {
+        "mcpServers": {
+          "backupdr": {
+            "command": "npx",
+            "args": ["-y", "@google-cloud/backupdr-mcp"]
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "cloud-run-mcp-server",
+      "name": "Cloud Run MCP Server",
+      "owner": "googlecloudplatform",
+      "status": "ga",
+      "transport": "http-or-stdio",
+      "source": "https://github.com/GoogleCloudPlatform/cloud-run-mcp",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "cloud-run": {
+            "command": "npx",
+            "args": ["-y", "@google-cloud/cloud-run-mcp"]
+          }
+        }
+      },
+      "notes": [
+        "Can run locally as stdio server with Node.js.",
+        "Can also be deployed remotely on Cloud Run and consumed over HTTP/SSE via local proxy."
+      ]
+    },
+    {
+      "id": "gke-mcp-server",
+      "name": "GKE MCP Server",
+      "owner": "googlecloudplatform",
+      "status": "ga",
+      "transport": "http-or-stdio",
+      "source": "https://github.com/GoogleCloudPlatform/gke-mcp",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "gke": {
+            "command": "gke-mcp",
+            "args": []
+          }
+        }
+      },
+      "notes": [
+        "Default transport is stdio.",
+        "Optional HTTP mode: gke-mcp --server-mode http --server-host 127.0.0.1 --server-port 8080."
+      ]
+    },
+    {
+      "id": "gemini-cloud-assist-package-connector",
+      "name": "Gemini Cloud Assist MCP package connector",
+      "owner": "googlecloudplatform",
+      "status": "deprecated",
+      "transport": "remote-via-package",
+      "source": "https://github.com/GoogleCloudPlatform/gemini-cloud-assist-mcp",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "gemini_cloud_assist": {
+            "httpUrl": "https://geminicloudassist.googleapis.com/mcp",
+            "authProviderType": "google_credentials",
+            "oauth": {
+              "scopes": [
+                "https://www.googleapis.com/auth/cloud-platform"
+              ]
+            },
+            "timeout": 600000
+          }
+        }
+      },
+      "notes": [
+        "Repository migrated from local Node.js architecture to remote MCP server architecture.",
+        "Use v0.8.0+ for remote server configuration."
+      ]
+    },
+    {
+      "id": "google-secops-mcp-package",
+      "name": "Google SecOps MCP Server (local package)",
+      "owner": "google",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/google/mcp-security",
+      "repo_path": "server/secops/secops_mcp",
+      "config": {
+        "mcpServers": {
+          "secops": {
+            "command": "uvx",
+            "args": ["--from", "google-secops-mcp", "secops_mcp"],
+            "env": {
+              "CHRONICLE_PROJECT_ID": "your-project-id",
+              "CHRONICLE_CUSTOMER_ID": "01234567-abcd-4321-1234-0123456789ab",
+              "CHRONICLE_REGION": "us"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "gti-mcp-package",
+      "name": "Google Threat Intelligence MCP Server",
+      "owner": "google",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/google/mcp-security",
+      "repo_path": "server/gti/gti_mcp",
+      "config": {
+        "mcpServers": {
+          "gti": {
+            "command": "uvx",
+            "args": ["gti_mcp"],
+            "env": {
+              "VT_APIKEY": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "scc-mcp-package",
+      "name": "Security Command Center MCP Server",
+      "owner": "google",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/google/mcp-security",
+      "repo_path": "server/scc",
+      "config": {
+        "mcpServers": {
+          "scc-mcp": {
+            "command": "uvx",
+            "args": ["scc_mcp"],
+            "env": {}
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "secops-soar-mcp-package",
+      "name": "SecOps SOAR MCP Server",
+      "owner": "google",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/google/mcp-security",
+      "repo_path": "server/secops-soar/secops_soar_mcp",
+      "config": {
+        "mcpServers": {
+          "secops-soar": {
+            "command": "uvx",
+            "args": ["secops_soar_mcp", "--integrations", "CSV,OKTA"],
+            "env": {
+              "SOAR_URL": "https://yours-here.siemplify-soar.com:443",
+              "SOAR_APP_KEY": "01234567-abcd-4321-1234-0123456789ab"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "google-analytics-mcp-server",
+      "name": "Google Analytics MCP Server",
+      "owner": "googleanalytics",
+      "status": "experimental",
+      "transport": "stdio",
+      "source": "https://github.com/googleanalytics/google-analytics-mcp",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "analytics-mcp": {
+            "command": "pipx",
+            "args": ["run", "analytics-mcp"],
+            "env": {
+              "GOOGLE_APPLICATION_CREDENTIALS": "PATH_TO_CREDENTIALS_JSON",
+              "GOOGLE_PROJECT_ID": "YOUR_PROJECT_ID"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Requires ADC with analytics.readonly scope.",
+        "Experimental status per upstream README."
+      ]
+    },
+    {
+      "id": "mcp-toolbox-for-databases",
+      "name": "MCP Toolbox for Databases",
+      "owner": "googleapis",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://github.com/googleapis/genai-toolbox",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "toolbox-bigquery": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "@toolbox-sdk/server",
+              "--prebuilt=bigquery",
+              "--stdio"
+            ]
+          }
+        }
+      },
+      "notes": [
+        "Open-source generic toolbox for databases with strong Google Cloud database support.",
+        "Can also run as HTTP server or binary/container; example above uses prebuilt BigQuery stdio mode."
+      ]
+    }
+  ]
+}
