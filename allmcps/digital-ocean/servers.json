@@ -1,0 +1,462 @@
+{
+  "generated_at": "2026-06-01T21:39:20+03:00",
+  "scope": "DigitalOcean hosted remote MCP services, official local MCP package, and legacy archived MCP server documented in DigitalOcean public docs and repositories as of 2026-06-01.",
+  "related_components": [
+    {
+      "id": "digitalocean-mcp-docs-landing",
+      "name": "DigitalOcean MCP documentation landing",
+      "owner": "digitalocean",
+      "kind": "documentation-index",
+      "source": "https://docs.digitalocean.com/reference/mcp/",
+      "notes": [
+        "Primary documentation hub for hosted remote MCP, local MCP, tool reference, and prompting guidance."
+      ]
+    },
+    {
+      "id": "digitalocean-llms-txt",
+      "name": "DigitalOcean llms.txt",
+      "owner": "digitalocean",
+      "kind": "llms-context-index",
+      "source": "https://docs.digitalocean.com/llms.txt",
+      "notes": [
+        "Not an MCP server.",
+        "Provides documentation context for LLMs and is referenced by DigitalOcean MCP documentation."
+      ]
+    }
+  ],
+  "servers": [
+    {
+      "id": "digitalocean-local-mcp-server",
+      "name": "DigitalOcean Local MCP Server",
+      "owner": "digitalocean-labs",
+      "status": "ga",
+      "transport": "stdio",
+      "source": "https://docs.digitalocean.com/reference/mcp/use-local-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "digitalocean": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "@digitalocean/mcp",
+              "--services",
+              "apps"
+            ],
+            "env": {
+              "DIGITALOCEAN_API_TOKEN": "<your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Unified local MCP server package for DigitalOcean services.",
+        "Enable only required services with --services to reduce context size and improve accuracy.",
+        "Requires Node.js v18+ and npm v8+."
+      ]
+    },
+    {
+      "id": "digitalocean-apps-remote-mcp-server",
+      "name": "DigitalOcean App Platform Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "apps": {
+            "url": "https://apps.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-doks-remote-mcp-server",
+      "name": "DigitalOcean Kubernetes Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "doks": {
+            "url": "https://doks.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": ["Service key suggestion in docs: doks or kubernetes."]
+    },
+    {
+      "id": "digitalocean-droplets-remote-mcp-server",
+      "name": "DigitalOcean Droplets Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "droplets": {
+            "url": "https://droplets.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-functions-remote-mcp-server",
+      "name": "DigitalOcean Functions Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "functions": {
+            "url": "https://functions.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-databases-remote-mcp-server",
+      "name": "DigitalOcean Databases Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "databases": {
+            "url": "https://databases.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-dedicated-inference-remote-mcp-server",
+      "name": "DigitalOcean Dedicated Inference Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "gradient-ai": {
+            "url": "https://gradient-ai.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": ["DigitalOcean docs use the service label Dedicated Inference and service key suggestion gradient-ai."]
+    },
+    {
+      "id": "digitalocean-model-catalog-remote-mcp-server",
+      "name": "DigitalOcean Model Catalog Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "model-catalog": {
+            "url": "https://inference-modelcatalog.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-knowledge-bases-remote-mcp-server",
+      "name": "DigitalOcean Knowledge Bases Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "knowledge-bases": {
+            "url": "https://kbaas.do-ai.run/v1/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": ["Uses a do-ai.run host instead of mcp.digitalocean.com."]
+    },
+    {
+      "id": "digitalocean-spaces-remote-mcp-server",
+      "name": "DigitalOcean Spaces Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "spaces": {
+            "url": "https://spaces.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-networking-remote-mcp-server",
+      "name": "DigitalOcean Networking Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "networking": {
+            "url": "https://networking.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-nfs-remote-mcp-server",
+      "name": "DigitalOcean Network File Storage Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "nfs": {
+            "url": "https://nfs.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-accounts-remote-mcp-server",
+      "name": "DigitalOcean Accounts Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "accounts": {
+            "url": "https://accounts.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-insights-remote-mcp-server",
+      "name": "DigitalOcean Insights Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "insights": {
+            "url": "https://insights.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-agent-evaluations-remote-mcp-server",
+      "name": "DigitalOcean Agent Evaluations Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "genai-evaluation": {
+            "url": "https://genai-evaluation.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-batch-inference-remote-mcp-server",
+      "name": "DigitalOcean Batch Inference Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "batchinference": {
+            "url": "https://genai-batchinference.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-container-registry-remote-mcp-server",
+      "name": "DigitalOcean Container Registry Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "docr": {
+            "url": "https://docr.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-docs-remote-mcp-server",
+      "name": "DigitalOcean Documentation Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "docs": {
+            "url": "https://docs.mcp.digitalocean.com/mcp"
+          }
+        }
+      },
+      "notes": ["This is the only documented remote service that does not require an API token."]
+    },
+    {
+      "id": "digitalocean-marketplace-remote-mcp-server",
+      "name": "DigitalOcean Marketplace Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "marketplace": {
+            "url": "https://marketplace.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-volumes-remote-mcp-server",
+      "name": "DigitalOcean Volumes Block Storage Remote MCP Server",
+      "owner": "digitalocean",
+      "status": "managed",
+      "transport": "http",
+      "source": "https://docs.digitalocean.com/reference/mcp/configure-mcp/",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "volumes": {
+            "url": "https://volumes.mcp.digitalocean.com/mcp",
+            "headers": {
+              "Authorization": "Bearer <your_api_token>"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "digitalocean-app-platform-legacy-mcp-server",
+      "name": "DigitalOcean App Platform MCP Server (legacy archived)",
+      "owner": "digitalocean",
+      "status": "archived",
+      "transport": "stdio",
+      "source": "https://github.com/digitalocean/digitalocean-mcp",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "digitalocean": {
+            "command": "npx",
+            "args": [
+              "@digitalocean/mcp"
+            ],
+            "env": {
+              "DIGITALOCEAN_API_TOKEN": "YOUR_DO_TOKEN"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Archived legacy repo focused on App Platform functionality.",
+        "Upstream explicitly points users to digitalocean-labs/mcp-digitalocean."
+      ]
+    }
+  ]
+}
