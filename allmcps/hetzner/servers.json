@@ -1,0 +1,137 @@
+{
+  "generated_at": "2026-06-01T21:48:40+03:00",
+  "scope": "Community-maintained Hetzner Cloud MCP servers and official related Hetzner ecosystem references documented in public repositories as of 2026-06-01.",
+  "related_components": [
+    {
+      "id": "hetzner-awesome-hcloud",
+      "name": "Awesome HCloud",
+      "owner": "hetznercloud",
+      "kind": "ecosystem-index",
+      "source": "https://github.com/hetznercloud/awesome-hcloud",
+      "notes": [
+        "Official curated ecosystem list by Hetzner Cloud.",
+        "Includes community MCP projects such as mcp-hetzner and mcp-hetzner-go, but is not itself an MCP server."
+      ]
+    },
+    {
+      "id": "hetzner-api-token-docs",
+      "name": "Hetzner Cloud API token documentation",
+      "owner": "hetzner",
+      "kind": "authentication-reference",
+      "source": "https://docs.hetzner.com/cloud/api/getting-started/generating-api-token",
+      "notes": [
+        "Official documentation for generating Hetzner Cloud API tokens.",
+        "Relevant because all cataloged MCP servers depend on API-token authentication."
+      ]
+    }
+  ],
+  "servers": [
+    {
+      "id": "mcp-hetzner-python-server",
+      "name": "Hetzner Cloud MCP Server",
+      "owner": "dkruyt",
+      "status": "community",
+      "transport": "stdio-or-sse",
+      "source": "https://github.com/dkruyt/mcp-hetzner",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "hetzner": {
+            "command": "mcp-hetzner",
+            "args": [],
+            "env": {
+              "HCLOUD_TOKEN": "your_hetzner_cloud_api_token_here"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Python-based MCP server for Hetzner Cloud API.",
+        "Default transport is stdio; also supports SSE via --transport sse and optional --port.",
+        "Upstream setup commonly relies on a .env file with HCLOUD_TOKEN."
+      ]
+    },
+    {
+      "id": "mcp-hetzner-go-server",
+      "name": "MCP Hetzner Go",
+      "owner": "MahdadGhasemian",
+      "status": "community",
+      "transport": "stdio",
+      "source": "https://github.com/MahdadGhasemian/mcp-hetzner-go",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "hetzner": {
+            "command": "<path-to-mcphetzner-binary>",
+            "args": [
+              "--restriction=read_only"
+            ],
+            "env": {
+              "HCLOUD_TOKEN": "YOUR-HCLOUD-TOKEN"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Go-based MCP server for Hetzner Cloud API.",
+        "Defaults to read-only mode; write mode is explicitly enabled with --restriction=read_write.",
+        "Featured in the official Awesome HCloud list."
+      ]
+    },
+    {
+      "id": "hcloud-mcp-node-server",
+      "name": "HCloud MCP",
+      "owner": "Xodus-CO",
+      "status": "community",
+      "transport": "stdio",
+      "source": "https://github.com/Xodus-CO/hcloud-mcp",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "hetzner-cloud": {
+            "command": "npx",
+            "args": [
+              "hcloud-mcp"
+            ],
+            "env": {
+              "HCLOUD_TOKEN": "your_hetzner_cloud_api_token"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Node.js-based standalone MCP server.",
+        "Can also be run from a globally installed npm package or from source via node run.js.",
+        "Exposes a broad resource surface including servers, load balancers, networks, volumes, firewalls, IPs, SSH keys, and metadata."
+      ]
+    },
+    {
+      "id": "lazyants-hetzner-mcp-server",
+      "name": "hetzner-mcp-server",
+      "owner": "lazyants",
+      "status": "community",
+      "transport": "stdio",
+      "source": "https://github.com/lazyants/hetzner-mcp-server",
+      "repo_path": null,
+      "config": {
+        "mcpServers": {
+          "hetzner": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "@lazyants/hetzner-mcp-server"
+            ],
+            "env": {
+              "HETZNER_API_TOKEN": "your-token-here"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Node.js MCP server with 147 tools across 14 domains.",
+        "Supports multiple split entry points such as hetzner-mcp-servers, hetzner-mcp-networking, hetzner-mcp-load-balancers, hetzner-mcp-storage, and hetzner-mcp-dns to reduce tool count.",
+        "Uses HETZNER_API_TOKEN instead of HCLOUD_TOKEN."
+      ]
+    }
+  ]
+}
