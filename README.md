@@ -12,6 +12,34 @@
 - Генерация plan-only artifact bundle: ADR summary, Terraform, cost estimate, security findings.
 - Audit trail, approval-as-governance state, billing skeleton.
 
+## Каталог MCP серверов
+
+В каталоге `allmcps/` сейчас собраны провайдерские реестры для AWS, Google Cloud, Azure, Alibaba Cloud, DigitalOcean и Hetzner.
+
+Текущее покрытие:
+
+- **158 MCP servers** всего;
+- **14 related components** (registry/docs/plugins/ecosystem references);
+- по провайдерам:
+  - AWS — `62`
+  - Google Cloud — `55`
+  - Alibaba Cloud — `11`
+  - Azure — `5`
+  - DigitalOcean — `21`
+  - Hetzner — `4`
+
+### Оценка покрытия API / tool functions
+
+Точное число функций посчитать детерминированно нельзя, потому что не все remote MCP servers публикуют полный tool inventory в одном месте, а часть серверов перекрывает друг друга по операциям. Но по текущим каталогам можно считать, что они покрывают **как минимум ~1200 MCP-exposed API/tool functions**, а реалистичная оценка общего surface area — **порядка 1200–2500 операций**.
+
+Это включает:
+
+- сотни операций в `Azure MCP Server` (`200+ tools` по upstream README);
+- крупные мультисервисные каталоги AWS, Google Cloud и Alibaba Cloud;
+- tens-of-thousands OpenAPI surface у managed `Alibaba Cloud OpenAPI MCP Server Core`;
+- `147 tools` в одном только `lazyants/hetzner-mcp-server`;
+- десятки сервисных endpoint'ов DigitalOcean с отдельными toolsets на каждый продукт.
+
 ## Стек
 
 - Python 3.12+
@@ -67,13 +95,23 @@ SMART_MCP_RUN_INSPECTOR_TESTS=1 pytest -m inspector
 
 Для интерактивной проверки Smart-MCP можно поднять тот же тестовый stdio MCP-adapter в UI Inspector.
 
-Запуск:
+Запуск Inspector из терминала:
 
 ```bash
 npx @modelcontextprotocol/inspector python tests/fixtures/smart_mcp_inspector_stdio_server.py
 ```
 
-После запуска откройте UI Inspector в браузере и подключитесь к локальному stdio server process. Через вкладки Inspector можно проверить:
+После запуска откройте UI Inspector в браузере.
+
+Если сервер настраивается через форму Inspector вручную, используйте именно такие поля:
+
+- **Transport**: `stdio`
+- **Command**: `python`
+- **Arguments**: `tests/fixtures/smart_mcp_inspector_stdio_server.py`
+
+Не нужно указывать `tools/list` в поле **Command**. Ошибка вида `spawn tools/list ENOENT` означает, что Inspector пытается запустить строку `tools/list` как исполняемый файл, то есть stdio-команда сконфигурирована неверно.
+
+Через вкладки Inspector можно проверить:
 
 - **Tools** — состав доступных tools, отсутствие `aws.apply_terraform` и `aws.delete_resource`;
 - **Tool call** — выполнение `planning.generate_architecture`, `cost.estimate_monthly`, `security.review_plan`;
