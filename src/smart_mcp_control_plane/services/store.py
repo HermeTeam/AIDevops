@@ -10,6 +10,7 @@ from smart_mcp_control_plane.domain.models import (
     CloudAccount,
     ClientIntegration,
     LLMInteraction,
+    McpServer,
     Organization,
     SessionProfile,
     Tool,
@@ -29,6 +30,7 @@ class InMemoryStore:
     client_integrations: dict[str, ClientIntegration] = field(default_factory=dict)
     cloud_accounts: dict[str, CloudAccount] = field(default_factory=dict)
     tool_registry: dict[str, Tool] = field(default_factory=dict)
+    mcp_servers: dict[str, McpServer] = field(default_factory=dict)
     capsules: dict[str, ToolCapsule] = field(default_factory=dict)
     artifacts: dict[str, ArtifactBundle] = field(default_factory=dict)
     audit_events: dict[str, AuditEvent] = field(default_factory=dict)

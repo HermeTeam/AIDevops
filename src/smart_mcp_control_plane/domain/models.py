@@ -300,6 +300,38 @@ class ApprovalRequest(BaseEntity):
     security_summary: str | None = None
 
 
+class McpServerTransport(str, Enum):
+    stdio = "stdio"
+    http = "http"
+    remote_via_proxy = "remote_via_proxy"
+
+
+class McpServerConnectionState(str, Enum):
+    disconnected = "disconnected"
+    connecting = "connecting"
+    connected = "connected"
+    error = "error"
+
+
+class McpServer(BaseEntity):
+    provider: str
+    catalog_id: str
+    name: str
+    owner: str
+    status: str
+    transport: McpServerTransport
+    source: str
+    command: str | None = None
+    args: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict)
+    url: str | None = None
+    headers: dict[str, str] = Field(default_factory=dict)
+    connection_state: McpServerConnectionState = McpServerConnectionState.disconnected
+    discovered_tool_ids: list[str] = Field(default_factory=list)
+    connection_error: str | None = None
+    mcp_server_key: str = ""
+
+
 class BillingSummary(BaseModel):
     workspace_id: str
     current_plan: str = "beta-foundation"

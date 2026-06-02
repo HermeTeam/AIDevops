@@ -2,8 +2,31 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _load_dotenv_env() -> None:
+    """Load .env vars not prefixed with SMART_MCP_ into os.environ (DIGITALOCEAN_API_TOKEN etc.)."""
+    import os as _os
+    from pathlib import Path as _Path
+    env_path = _Path(__file__).resolve().parents[3] / ".env"
+    if not env_path.exists():
+        return
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        if key.startswith("SMART_MCP_"):
+            continue
+        value = value.strip().strip("\"'")
+        if key not in _os.environ:
+            _os.environ[key] = value
+
+
+_load_dotenv_env()
+
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="SMART_MCP_", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="SMART_MCP_", extra="ignore", env_file=".env", env_file_encoding="utf-8")
 
     app_name: str = "Smart MCP Cloud Control Plane"
     policy_mode: str = "plan_only"
@@ -20,6 +43,9 @@ class Settings(BaseSettings):
     llm_max_tokens: int = Field(default=1200, ge=128, le=8000)
     llm_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
     llm_request_logging_enabled: bool = True
+    mcp_catalog_path: str = "./allmcps"
+    mcp_enabled_providers: str = "aws,digital-ocean"
+    mcp_server_timeout_seconds: int = Field(default=30, ge=5, le=120)
 
 
 settings = Settings()

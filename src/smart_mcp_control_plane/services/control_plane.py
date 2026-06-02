@@ -13,6 +13,7 @@ from smart_mcp_control_plane.domain.models import (
     CloudAccount,
     HiddenTool,
     IntentClassificationResult,
+    McpServer,
     PolicyDecisionType,
     Tool,
     ToolCapsule,
@@ -23,6 +24,7 @@ from smart_mcp_control_plane.services.artifact_generator import ArtifactGenerato
 from smart_mcp_control_plane.services.errors import bad_request, forbidden, not_found
 from smart_mcp_control_plane.services.intent_classifier import IntentClassifier
 from smart_mcp_control_plane.services.router import SmartToolRouter
+from smart_mcp_control_plane.services.server_manager import ServerManager
 from smart_mcp_control_plane.services.store import InMemoryStore
 
 
@@ -34,6 +36,7 @@ class ControlPlaneService:
         intent_classifier: IntentClassifier,
         router: SmartToolRouter,
         artifact_generator: ArtifactGenerator,
+        server_manager: ServerManager,
         capsule_ttl_minutes: int,
         default_workspace_id: str,
         default_user_id: str,
@@ -44,6 +47,7 @@ class ControlPlaneService:
         self.intent_classifier = intent_classifier
         self.router = router
         self.artifact_generator = artifact_generator
+        self.server_manager = server_manager
         self.capsule_ttl_minutes = capsule_ttl_minutes
         self.default_workspace_id = default_workspace_id
         self.default_user_id = default_user_id
@@ -368,4 +372,14 @@ class ControlPlaneService:
                 audit_event_id="pending",
             )
 
+        server = self._find_server_for_tool(tool.id)
+        if server is not None:
+            return self.server_manager.call_tool(server, tool.name, arguments, capsule)
+
         raise not_found("tool_implementation_missing", f"No implementation found for tool {tool.name}.")
+
+    def _find_server_for_tool(self, tool_id: str) -> McpServer | None:
+        for server in self.store.mcp_servers.values():
+            if tool_id in server.discovered_tool_ids:
+                return server
+        return None

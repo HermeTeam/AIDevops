@@ -98,7 +98,7 @@ SMART_MCP_RUN_INSPECTOR_TESTS=1 pytest -m inspector
 Запуск Inspector из терминала:
 
 ```bash
-npx @modelcontextprotocol/inspector python tests/fixtures/smart_mcp_inspector_stdio_server.py
+npx @modelcontextprotocol/inspector python3 tests/fixtures/smart_mcp_inspector_stdio_server.py
 ```
 
 После запуска откройте UI Inspector в браузере.
@@ -108,7 +108,7 @@ npx @modelcontextprotocol/inspector python tests/fixtures/smart_mcp_inspector_st
 ```
 ┌─────────────────────────────────────────────────────────┐
 │  Transport Type:  [ stdio                          ▼ ]  │
-│  Command:         [ python                            ]  │
+│  Command:         [ python3                           ]  │
 │  Arguments:       [ tests/fixtures/smart_mcp_inspector… ]  │
 └─────────────────────────────────────────────────────────┘
 ```
@@ -116,7 +116,7 @@ npx @modelcontextprotocol/inspector python tests/fixtures/smart_mcp_inspector_st
 | Поле | Значение | Что НЕ указывать |
 |---|---|---|
 | **Transport Type** | `stdio` | SSE, Streamable HTTP |
-| **Command** | `python` | `tools/list`, `tools/call`, путь к скрипту |
+| **Command** | `python3` | `tools/list`, `tools/call`, путь к скрипту |
 | **Arguments** | `tests/fixtures/smart_mcp_inspector_stdio_server.py` | флаги, методы MCP |
 
 > ⚠️ **Частая ошибка:** если в поле **Command** указать `tools/list` или любой другой MCP-метод,
@@ -137,7 +137,7 @@ npx @modelcontextprotocol/inspector python tests/fixtures/smart_mcp_inspector_st
 Рекомендуемый ручной smoke flow:
 
 1. Запустить Inspector UI.
-2. Подключить `python tests/fixtures/smart_mcp_inspector_stdio_server.py` как stdio server.
+2. Подключить `python3 tests/fixtures/smart_mcp_inspector_stdio_server.py` как stdio server.
 3. Убедиться, что в списке tools видны только безопасные plan/read tools.
 4. Вызвать `cost.estimate_monthly` и проверить structured result.
 5. Попробовать вызвать `aws.apply_terraform` и убедиться, что Inspector показывает policy error `hidden_tool`.
