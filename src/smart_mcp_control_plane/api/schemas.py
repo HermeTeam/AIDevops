@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from smart_mcp_control_plane.domain.models import ApprovalRequest, ArtifactBundle, AuditEvent, BillingSummary, CloudAccount, ToolCapsule, ToolOutput
+from smart_mcp_control_plane.domain.models import ApprovalRequest, ArtifactBundle, AuditEvent, BillingSummary, CloudAccount, McpServer, ToolCapsule, ToolOutput
 from smart_mcp_control_plane.domain.conversation import ConversationMessage, ConversationThread
 
 
@@ -111,3 +111,20 @@ class CloudAccountResponse(BaseModel):
 
 class ToolCallResponse(BaseModel):
     result: ToolOutput
+
+
+class McpServerListResponse(BaseModel):
+    servers: list[McpServer]
+
+
+class McpServerConnectRequest(BaseModel):
+    catalog_id: str
+
+
+class McpServerConnectResponse(BaseModel):
+    server: McpServer
+    tools_discovered: int
+
+
+class ConnectAllRequest(BaseModel):
+    env_overrides: dict[str, str] = Field(default_factory=dict)
