@@ -8,8 +8,12 @@ from smart_mcp_control_plane.api.schemas import (
     AuditListResponse,
     BillingResponse,
     CloudAccountResponse,
+    ConnectAllRequest,
     ConnectAwsAccountRequest,
     HealthResponse,
+    McpServerConnectRequest,
+    McpServerConnectResponse,
+    McpServerListResponse,
     PlanRequest,
     PlanResponse,
     MessageCreateRequest,
@@ -32,8 +36,9 @@ from smart_mcp_control_plane.domain.conversation import (
     MessageContentPart,
     MessageRole,
 )
+from smart_mcp_control_plane.domain.models import McpServerConnectionState
 from smart_mcp_control_plane.services.bootstrap import AppState
-from smart_mcp_control_plane.services.errors import ServiceError, not_found
+from smart_mcp_control_plane.services.errors import ServiceError, bad_request, not_found
 
 
 def create_router(app_state: AppState) -> APIRouter:
@@ -221,6 +226,78 @@ def create_router(app_state: AppState) -> APIRouter:
     @router.get("/api/billing/summary", response_model=BillingResponse, tags=["billing"])
     def billing_summary() -> BillingResponse:
         return BillingResponse(billing=service.get_billing_summary())
+
+    @router.get("/api/mcp-servers", response_model=McpServerListResponse, tags=["mcp-servers"])
+    def list_mcp_servers() -> McpServerListResponse:
+        return McpServerListResponse(servers=list(service.store.mcp_servers.values()))
+
+    @router.post("/api/mcp-servers/connect-all", response_model=list[McpServerConnectResponse], tags=["mcp-servers"])
+    def connect_all_mcp_servers(payload: ConnectAllRequest | None = None) -> list[McpServerConnectResponse]:
+        env_overrides = payload.env_overrides if payload else {}
+        results: list[McpServerConnectResponse] = []
+        for server in service.store.mcp_servers.values():
+            service.server_manager.connect(server, env_overrides=env_overrides)
+            service.store.mcp_servers[server.catalog_id] = server
+            tools_discovered = 0
+            if server.connection_state == McpServerConnectionState.connected:
+                discovered = service.server_manager.discover_tools(server)
+                for tool in discovered:
+                    service.store.tool_registry[tool.id] = tool
+                tools_discovered = len(discovered)
+            results.append(McpServerConnectResponse(server=server, tools_discovered=tools_discovered))
+        return results
+
+    @router.get("/api/mcp-servers/{server_id}", response_model=dict, tags=["mcp-servers"])
+    def get_mcp_server(server_id: str) -> dict:
+        server = service.store.mcp_servers.get(server_id)
+        if server is None:
+            raise not_found("mcp_server_not_found", f"MCP server '{server_id}' not found.").to_http_exception()
+        return {"server": server}
+
+    @router.post("/api/mcp-servers/{server_id}/connect", response_model=dict, tags=["mcp-servers"])
+    def connect_mcp_server(server_id: str) -> dict:
+        server = service.store.mcp_servers.get(server_id)
+        if server is None:
+            raise not_found("mcp_server_not_found", f"MCP server '{server_id}' not found.").to_http_exception()
+        service.server_manager.connect(server)
+        service.store.mcp_servers[server.catalog_id] = server
+        if server.connection_state == McpServerConnectionState.connected:
+            discovered = service.server_manager.discover_tools(server)
+            for tool in discovered:
+                service.store.tool_registry[tool.id] = tool
+        return {"server": server}
+
+    @router.post("/api/mcp-servers/{server_id}/disconnect", response_model=dict, tags=["mcp-servers"])
+    def disconnect_mcp_server(server_id: str) -> dict:
+        server = service.store.mcp_servers.get(server_id)
+        if server is None:
+            raise not_found("mcp_server_not_found", f"MCP server '{server_id}' not found.").to_http_exception()
+        service.server_manager.disconnect(server.catalog_id)
+        server.connection_state = McpServerConnectionState.disconnected
+        server.discovered_tool_ids = []
+        server.connection_error = None
+        service.store.mcp_servers[server.catalog_id] = server
+        return {"server": server}
+
+    @router.get("/api/mcp-servers/{server_id}/tools", response_model=ToolsListResponse, tags=["mcp-servers"])
+    def list_mcp_server_tools(server_id: str) -> ToolsListResponse:
+        server = service.store.mcp_servers.get(server_id)
+        if server is None:
+            raise not_found("mcp_server_not_found", f"MCP server '{server_id}' not found.").to_http_exception()
+        tools = service.server_manager.discover_tools(server)
+        return ToolsListResponse(
+            tools=[
+                {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "inputSchema": tool.input_schema,
+                    "outputSchema": tool.output_schema,
+                    "provider": tool.provider,
+                    "category": tool.category,
+                }
+                for tool in tools
+            ]
+        )
 
     @router.post("/api/approvals", response_model=ApprovalResponse, tags=["approvals"])
     def create_approval(payload: ApprovalRequestPayload) -> ApprovalResponse:

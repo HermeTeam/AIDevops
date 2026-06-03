@@ -31,6 +31,8 @@ class SmartToolRouter:
             score = sum(1 for tag in tool.tags if tag in intent_keywords)
             if tool.category in mandatory_categories:
                 score += 10
+            if tool.provider == "internal":
+                score += 100
             scored_tools.append((score, tool))
 
         scored_tools.sort(key=lambda item: (-item[0], item[1].name))

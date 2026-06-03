@@ -26,6 +26,8 @@ from smart_mcp_control_plane.services.router import SmartToolRouter
 from smart_mcp_control_plane.services.store import InMemoryStore
 from smart_mcp_control_plane.services.streaming import StreamingChatService
 from smart_mcp_control_plane.services.tool_context_orchestrator import ToolContextOrchestrator
+from smart_mcp_control_plane.services.catalog_loader import load_catalog
+from smart_mcp_control_plane.services.server_manager import ServerManager
 
 
 @dataclass
@@ -159,11 +161,19 @@ def build_app_state(llm_client: LLMClient | None = None) -> AppState:
     for tool in _seed_tools():
         store.tool_registry[tool.id] = tool
 
+    server_manager = ServerManager()
+    enabled_providers = [p.strip() for p in settings.mcp_enabled_providers.split(",") if p.strip()]
+    for provider in enabled_providers:
+        catalog_servers = load_catalog(provider=provider)
+        for mcp_server in catalog_servers:
+            store.mcp_servers[mcp_server.catalog_id] = mcp_server
+
     service = ControlPlaneService(
         store=store,
         intent_classifier=IntentClassifier(),
         router=SmartToolRouter(policy_engine=PolicyEngine(), max_visible_tools=6),
         artifact_generator=ArtifactGenerator(),
+        server_manager=server_manager,
         capsule_ttl_minutes=settings.capsule_ttl_minutes,
         default_workspace_id=workspace.id,
         default_user_id=user.id,
