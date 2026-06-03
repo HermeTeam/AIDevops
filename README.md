@@ -1,26 +1,26 @@
 # Smart MCP Cloud Control Plane
 
-Репозиторий содержит первый backend vertical slice для `Smart MCP Cloud Control Plane` по BRD/PRD/TRD и плану user stories.
+This repository contains the first backend vertical slice for the `Smart MCP Cloud Control Plane`, based on the BRD/PRD/TRD and the user stories development plan.
 
-Реализованный срез:
+Implemented slice:
 
-- `FastAPI` API для `AWS-first`, `plan-only`, `review-first` сценария.
-- Intent classification для запроса пользователя.
-- Deterministic policy filtering и hidden dangerous tools.
-- Session-specific `Tool Capsule` с TTL.
-- MCP-подобные endpoints `tools/list` и `tools/call`.
-- Генерация plan-only artifact bundle: ADR summary, Terraform, cost estimate, security findings.
+- `FastAPI` API for the `AWS-first`, `plan-only`, `review-first` scenario.
+- Intent classification for user requests.
+- Deterministic policy filtering and hidden dangerous tools.
+- Session-specific `Tool Capsule` with TTL.
+- MCP-like `tools/list` and `tools/call` endpoints.
+- Generation of a plan-only artifact bundle: ADR summary, Terraform, cost estimate, security findings.
 - Audit trail, approval-as-governance state, billing skeleton.
 
-## Каталог MCP серверов
+## MCP server catalog
 
-В каталоге `allmcps/` сейчас собраны провайдерские реестры для AWS, Google Cloud, Azure, Alibaba Cloud, DigitalOcean и Hetzner.
+The `allmcps/` catalog currently contains provider registries for AWS, Google Cloud, Azure, Alibaba Cloud, DigitalOcean, and Hetzner.
 
-Текущее покрытие:
+Current coverage:
 
-- **158 MCP servers** всего;
+- **158 MCP servers** total;
 - **14 related components** (registry/docs/plugins/ecosystem references);
-- по провайдерам:
+- by provider:
   - AWS — `62`
   - Google Cloud — `55`
   - Alibaba Cloud — `11`
@@ -28,19 +28,19 @@
   - DigitalOcean — `21`
   - Hetzner — `4`
 
-### Оценка покрытия API / tool functions
+### API / tool function coverage estimate
 
-Точное число функций посчитать детерминированно нельзя, потому что не все remote MCP servers публикуют полный tool inventory в одном месте, а часть серверов перекрывает друг друга по операциям. Но по текущим каталогам можно считать, что они покрывают **как минимум ~1200 MCP-exposed API/tool functions**, а реалистичная оценка общего surface area — **порядка 1200–2500 операций**.
+The exact number of functions cannot be calculated deterministically, because not all remote MCP servers publish a complete tool inventory in one place, and some servers overlap in their operations. However, based on the current catalogs, it is reasonable to estimate that they cover **at least ~1200 MCP-exposed API/tool functions**, with a realistic overall surface area of **roughly 1200–2500 operations**.
 
-Это включает:
+This includes:
 
-- сотни операций в `Azure MCP Server` (`200+ tools` по upstream README);
-- крупные мультисервисные каталоги AWS, Google Cloud и Alibaba Cloud;
-- tens-of-thousands OpenAPI surface у managed `Alibaba Cloud OpenAPI MCP Server Core`;
-- `147 tools` в одном только `lazyants/hetzner-mcp-server`;
-- десятки сервисных endpoint'ов DigitalOcean с отдельными toolsets на каждый продукт.
+- hundreds of operations in `Azure MCP Server` (`200+ tools` according to the upstream README);
+- large multi-service catalogs for AWS, Google Cloud, and Alibaba Cloud;
+- tens-of-thousands-scale OpenAPI surface in the managed `Alibaba Cloud OpenAPI MCP Server Core`;
+- `147 tools` in `lazyants/hetzner-mcp-server` alone;
+- dozens of DigitalOcean service endpoints with separate toolsets for each product.
 
-## Стек
+## Stack
 
 - Python 3.12+
 - FastAPI
@@ -49,7 +49,7 @@
 - MongoDB local container scaffold in `docker-compose.dev.yml` for future adapter work
 - Frontend: Vite, React, TypeScript, assistant-ui, TanStack Query
 
-## Быстрый старт
+## Quick start
 
 ```bash
 python -m venv .venv
@@ -58,89 +58,228 @@ pip install -e .[dev]
 uvicorn smart_mcp_control_plane.main:app --reload
 ```
 
-API будет доступен на `http://127.0.0.1:8000`.
+The API will be available at `http://127.0.0.1:8000`.
 
 OpenAPI: `http://127.0.0.1:8000/docs`
 
-## Тесты
+## Tests
 
 ```bash
 pytest
 ```
 
-### Тестирование через MCP Inspector CLI
+### Testing via MCP Inspector CLI
 
-Автоматизированный integration suite использует официальный `modelcontextprotocol/inspector` в CLI-режиме и тестовый stdio MCP-adapter `tests/fixtures/smart_mcp_inspector_stdio_server.py`.
+The automated integration suite uses the official `modelcontextprotocol/inspector` in CLI mode and a test stdio MCP adapter: `tests/fixtures/smart_mcp_inspector_stdio_server.py`.
 
-Покрываются сценарии:
+Covered scenarios:
 
-- `tools/list` для policy-filtered Tool Capsule;
-- успешный `tools/call` для разрешённых tools;
-- policy error для hidden tools.
+- `tools/list` for a policy-filtered Tool Capsule;
+- successful `tools/call` for allowed tools;
+- policy error for hidden tools.
 
-Требования:
+Requirements:
 
-- Node.js с `npx`;
-- первый запуск скачивает официальный пакет `@modelcontextprotocol/inspector`.
+- Node.js with `npx`;
+- the first run downloads the official `@modelcontextprotocol/inspector` package.
 
-Запуск:
+Run:
 
 ```bash
 SMART_MCP_RUN_INSPECTOR_TESTS=1 pytest -m inspector
 ```
 
-По умолчанию эти тесты пропускаются, чтобы обычный `pytest` не зависел от Node.js и сетевой установки npm-пакета.
+By default, these tests are skipped so regular `pytest` does not depend on Node.js or a network npm package install.
 
-### Ручное тестирование через MCP Inspector UI
+### Manual testing via MCP Inspector UI
 
-Для интерактивной проверки Smart-MCP можно поднять тот же тестовый stdio MCP-adapter в UI Inspector.
+For interactive verification of Smart-MCP, you can run the same test stdio MCP adapter in the Inspector UI.
 
-Запуск Inspector из терминала:
+Launch Inspector from the terminal:
 
 ```bash
-npx @modelcontextprotocol/inspector python tests/fixtures/smart_mcp_inspector_stdio_server.py
+npx @modelcontextprotocol/inspector python3 tests/fixtures/smart_mcp_inspector_stdio_server.py
 ```
 
-После запуска откройте UI Inspector в браузере.
+After startup, open the Inspector UI in your browser.
 
-Если сервер настраивается через форму Inspector вручную, заполните поля **точно** так:
+If you configure the server manually through the Inspector form, fill the fields in **exactly** like this:
 
 ```
 ┌─────────────────────────────────────────────────────────┐
 │  Transport Type:  [ stdio                          ▼ ]  │
-│  Command:         [ python                            ]  │
+│  Command:         [ python3                           ]  │
 │  Arguments:       [ tests/fixtures/smart_mcp_inspector… ]  │
 └─────────────────────────────────────────────────────────┘
 ```
 
-| Поле | Значение | Что НЕ указывать |
+| Field | Value | What NOT to specify |
 |---|---|---|
 | **Transport Type** | `stdio` | SSE, Streamable HTTP |
-| **Command** | `python` | `tools/list`, `tools/call`, путь к скрипту |
-| **Arguments** | `tests/fixtures/smart_mcp_inspector_stdio_server.py` | флаги, методы MCP |
+| **Command** | `python3` | `tools/list`, `tools/call`, script path |
+| **Arguments** | `tests/fixtures/smart_mcp_inspector_stdio_server.py` | flags, MCP methods |
 
-> ⚠️ **Частая ошибка:** если в поле **Command** указать `tools/list` или любой другой MCP-метод,
-> Inspector попытается выполнить его как системную команду и выдаст:
+> ⚠️ **Common mistake:** if you put `tools/list` or any other MCP method into the **Command** field,
+> Inspector will try to execute it as a system command and will return:
 > ```
 > Error in /stdio route: Error: spawn tools/list ENOENT
 > ```
-> Это означает, что stdio-команда сконфигурирована неверно. В поле **Command** должен быть
-> только интерпретатор (`python`, `node`, `uvx` и т.д.), а не MCP-метод.
+> This means the stdio command is configured incorrectly. The **Command** field must contain
+> only the interpreter (`python`, `node`, `uvx`, etc.), not an MCP method.
 
-Через вкладки Inspector можно проверить:
+In the Inspector tabs, you can verify:
 
-- **Tools** — состав доступных tools, отсутствие `aws.apply_terraform` и `aws.delete_resource`;
-- **Tool call** — выполнение `planning.generate_architecture`, `cost.estimate_monthly`, `security.review_plan`;
-- **Policy behavior** — попытку вызова hidden tool и возврат детерминированной policy error;
-- **Structured output** — наличие `status`, `summary`, `data`, `policy_decision` в ответе tool call.
+- **Tools** — the set of available tools, including the absence of `aws.apply_terraform` and `aws.delete_resource`;
+- **Tool call** — execution of `planning.generate_architecture`, `cost.estimate_monthly`, `security.review_plan`;
+- **Policy behavior** — attempting to call a hidden tool and receiving a deterministic policy error;
+- **Structured output** — presence of `status`, `summary`, `data`, and `policy_decision` in the tool call response.
 
-Рекомендуемый ручной smoke flow:
+Recommended manual smoke flow:
 
-1. Запустить Inspector UI.
-2. Подключить `python tests/fixtures/smart_mcp_inspector_stdio_server.py` как stdio server.
-3. Убедиться, что в списке tools видны только безопасные plan/read tools.
-4. Вызвать `cost.estimate_monthly` и проверить structured result.
-5. Попробовать вызвать `aws.apply_terraform` и убедиться, что Inspector показывает policy error `hidden_tool`.
+1. Launch the Inspector UI.
+2. Connect `python3 tests/fixtures/smart_mcp_inspector_stdio_server.py` as a stdio server.
+3. Confirm that only safe plan/read tools are visible in the tools list.
+4. Call `cost.estimate_monthly` and verify the structured result.
+5. Try calling `aws.apply_terraform` and verify that Inspector shows the `hidden_tool` policy error.
+
+## Connecting SmartMCP as an MCP server in Claude Code, Codex, OpenCode, and KiloCode
+
+The audience for this section is developers who want to connect the current SmartMCP vertical slice to a local AI coding client without writing a separate bridge.
+
+At this stage, the repository already includes a ready-to-use **local stdio MCP adapter**:
+
+- `tests/fixtures/smart_mcp_inspector_stdio_server.py`
+
+This adapter:
+
+- starts SmartMCP in-process;
+- creates a test Tool Capsule for `PLAN_PROMPT`;
+- exposes SmartMCP tools through the standard MCP `stdio` transport;
+- additionally exposes utility tools: `mcp.list_servers`, `mcp.connect_server`, `mcp.list_connected_tools`.
+
+> Important: this is a dev/test adapter for local integration. The repository does not yet include a separate production-ready Streamable HTTP MCP endpoint for external clients, so for Claude Code, Codex, OpenCode, and KiloCode you should use `stdio`.
+
+### Common prerequisites
+
+From the repository root:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e .[dev]
+```
+
+For the configs below, it is safer to use **absolute paths**:
+
+- Python: `/512-2/Smart-MCP/.venv/bin/python`
+- Adapter script: `/512-2/Smart-MCP/tests/fixtures/smart_mcp_inspector_stdio_server.py`
+
+If `claude`, `codex`, `opencode`, or `kilo` is started outside the activated virtualenv, this avoids errors such as `spawn ... ENOENT` or `ModuleNotFoundError`.
+
+### Claude Code
+
+The simplest option is a project-scoped `.mcp.json` in the repository root:
+
+```json
+{
+  "mcpServers": {
+    "smartmcp": {
+      "type": "stdio",
+      "command": "/512-2/Smart-MCP/.venv/bin/python",
+      "args": [
+        "/512-2/Smart-MCP/tests/fixtures/smart_mcp_inspector_stdio_server.py"
+      ]
+    }
+  }
+}
+```
+
+Alternative via CLI:
+
+```bash
+claude mcp add --transport stdio smartmcp -- \
+  /512-2/Smart-MCP/.venv/bin/python \
+  /512-2/Smart-MCP/tests/fixtures/smart_mcp_inspector_stdio_server.py
+```
+
+After that, verify the server inside Claude Code via `/mcp`.
+
+### Codex
+
+Add the server to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.smartmcp]
+command = "/512-2/Smart-MCP/.venv/bin/python"
+args = ["/512-2/Smart-MCP/tests/fixtures/smart_mcp_inspector_stdio_server.py"]
+```
+
+If you need a separate Python path or environment variables, you can add them next to it:
+
+```toml
+[mcp_servers.smartmcp.env]
+PYTHONPATH = "/512-2/Smart-MCP/src"
+```
+
+### OpenCode
+
+Add the MCP server to the project `opencode.json` or the global `~/.config/opencode/opencode.json`:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "smartmcp": {
+      "type": "local",
+      "command": "/512-2/Smart-MCP/.venv/bin/python",
+      "args": [
+        "/512-2/Smart-MCP/tests/fixtures/smart_mcp_inspector_stdio_server.py"
+      ]
+    }
+  }
+}
+```
+
+If the project already has an `opencode.json`, it is enough to add the `mcp` section.
+
+### KiloCode
+
+Add the MCP server to `kilo.json`, `.kilo/kilo.json`, or the global `~/.config/kilo/kilo.json`:
+
+```json
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "mcp": {
+    "smartmcp": {
+      "type": "local",
+      "command": [
+        "/512-2/Smart-MCP/.venv/bin/python",
+        "/512-2/Smart-MCP/tests/fixtures/smart_mcp_inspector_stdio_server.py"
+      ],
+      "enabled": true
+    }
+  }
+}
+```
+
+After restarting the session, the server will appear in the MCP list; if needed, it can be enabled or disabled via `/mcps`.
+
+### What to verify after connection
+
+In any of the clients, it is useful to run the same smoke test:
+
+1. Confirm that the `smartmcp` server connected successfully.
+2. Verify that the tools `planning.generate_architecture`, `cost.estimate_monthly`, and `security.review_plan` are visible.
+3. Call `mcp.list_servers` to see the built-in MCP server catalog.
+4. Call `cost.estimate_monthly` with test arguments and verify the structured output.
+5. If needed, connect an external catalog server via `mcp.connect_server`.
+
+If the client does not see the tools, first check:
+
+- that dependencies were installed with `pip install -e .[dev]`;
+- that the correct `.venv` Python path is specified;
+- that the path to `tests/fixtures/smart_mcp_inspector_stdio_server.py` is absolute;
+- that the client actually started a `stdio` process rather than trying to interpret an MCP method as a shell command.
 
 Frontend checks:
 
@@ -152,7 +291,7 @@ npm run test
 npm run build
 ```
 
-## Главные endpoints
+## Main endpoints
 
 - `POST /api/cloud-accounts/aws/connect`
 - `POST /api/control-plane/plan`
@@ -176,7 +315,7 @@ docker compose up -d
 SMART_MCP_USE_MONGODB=true docker compose --profile all up -d
 ```
 
-After start:
+After startup:
 - Frontend: `http://localhost:3000`
 - OpenAPI docs: `http://localhost:8000/docs` (exposed by nginx)
 
@@ -188,13 +327,13 @@ docker compose -f docker-compose.dev.yml --profile all up -d
 
 Dev ports: frontend `:3000`, backend `:8000`, mongo `:27017`.
 
-## Ограничения текущей реализации
+## Limitations of the current implementation
 
-- Нет live AWS discovery, только безопасный scaffold под read-only connector.
-- Нет `apply` path, direct cloud mutation и unattended provisioning.
-- MongoDB adapter реализован (motor), in-memory используется по умолчанию.
+- No live AWS discovery yet, only a safe scaffold for a read-only connector.
+- No `apply` path, direct cloud mutation, or unattended provisioning.
+- MongoDB adapter is implemented (`motor`), but in-memory storage is used by default.
 
-## Документация реализации
+## Implementation documentation
 
 - `docs/implementation/vertical-slice.md`
 - `.kilo/plans/1779902732056-crisp-panda.md`
