@@ -281,9 +281,9 @@ If the client does not see the tools, first check:
 - that the path to `tests/fixtures/smart_mcp_inspector_stdio_server.py` is absolute;
 - that the client actually started a `stdio` process rather than trying to interpret an MCP method as a shell command.
 
-## MCP HTTP Endpoint
+## MCP HTTP / Streamable Endpoint
 
-SmartMCP now exposes an MCP-compatible HTTP endpoint:
+SmartMCP now exposes an MCP-compatible HTTP endpoint suitable for Phase 1 streamable-style MCP integrations:
 
 - `POST /mcp`
 - `DELETE /mcp`

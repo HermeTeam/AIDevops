@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from datetime import timedelta
-from typing import Any
+from typing import Any, AsyncGenerator
 from uuid import uuid4
 
 from smart_mcp_control_plane.config import settings
@@ -18,6 +19,11 @@ from smart_mcp_control_plane.services.control_plane import ControlPlaneService
 from smart_mcp_control_plane.services.errors import ServiceError
 from smart_mcp_control_plane.services.store import InMemoryStore
 from smart_mcp_control_plane.services.tool_context_orchestrator import GET_MORE_CONTEXT_TOOL, ToolContextOrchestrator
+
+logger = logging.getLogger(__name__)
+
+MCP_SSE_KEEPALIVE_SECONDS = 30
+MCP_SSE_ENDPOINT = "/mcp"
 
 
 class McpHttpHandler:
@@ -135,6 +141,39 @@ class McpHttpHandler:
             )
             self._destroy_session(session_id)
         return 200, {}
+
+    async def handle_get(self, headers: dict[str, str]) -> tuple[int, dict[str, str], AsyncGenerator[bytes, None] | None]:
+        session_id = self._extract_session_id(headers)
+        if not session_id:
+            return 400, {"Allow": "POST, DELETE"}, None
+        if not self._session_exists(session_id):
+            return 404, {}, None
+
+        self._session_last_active[session_id] = utc_now()
+
+        async def sse_stream() -> AsyncGenerator[bytes, None]:
+            try:
+                # Initial SSE endpoint event per MCP Streamable HTTP spec
+                yield f"event: endpoint\r\ndata: {MCP_SSE_ENDPOINT}\r\n\r\n".encode("utf-8")
+                while True:
+                    # Periodic keepalive comment to prevent connection closure
+                    yield ":\r\n".encode("utf-8")
+                    await asyncio.sleep(MCP_SSE_KEEPALIVE_SECONDS)
+            except asyncio.CancelledError:
+                logger.debug("SSE stream cancelled for session %s", session_id)
+                yield "event: disconnect\r\ndata: cancelled\r\n\r\n".encode("utf-8")
+            except Exception:
+                logger.exception("SSE stream error for session %s", session_id)
+            finally:
+                self._session_last_active[session_id] = utc_now()
+
+        response_headers = {
+            "Content-Type": "text/event-stream",
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        }
+        return 200, response_headers, sse_stream()
 
     async def cleanup_expired_sessions(self) -> int:
         now = utc_now()

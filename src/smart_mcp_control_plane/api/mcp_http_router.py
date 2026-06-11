@@ -4,7 +4,7 @@ import json
 from json import JSONDecodeError
 
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from smart_mcp_control_plane.api.mcp_http_handler import McpHttpHandler
 from smart_mcp_control_plane.config import settings
@@ -42,7 +42,15 @@ def create_mcp_http_router(handler: McpHttpHandler) -> APIRouter:
         return Response(status_code=status_code, headers=response_headers)
 
     @router.get("/mcp")
-    async def mcp_get() -> Response:
-        return Response(status_code=405, headers={"Allow": "POST, DELETE"})
+    async def mcp_get(request: Request) -> Response:
+        status_code, response_headers, generator = await handler.handle_get(dict(request.headers))
+        if generator is None:
+            return Response(status_code=status_code, headers=response_headers)
+        return StreamingResponse(
+            generator,
+            status_code=status_code,
+            headers=response_headers,
+            media_type="text/event-stream",
+        )
 
     return router
