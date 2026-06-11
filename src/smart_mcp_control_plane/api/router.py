@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, FastAPI
 
+from smart_mcp_control_plane.api.mcp_http_handler import McpHttpHandler
+from smart_mcp_control_plane.api.mcp_http_router import create_mcp_http_router
 from smart_mcp_control_plane.api.schemas import (
     ApprovalRequestPayload,
     ApprovalResponse,
@@ -385,5 +387,6 @@ def create_router(app_state: AppState) -> APIRouter:
     return router
 
 
-def mount_router(app: FastAPI, app_state: AppState) -> None:
+def mount_router(app: FastAPI, app_state: AppState, mcp_http_handler: McpHttpHandler) -> None:
     app.include_router(create_router(app_state))
+    app.include_router(create_mcp_http_router(mcp_http_handler))

@@ -61,6 +61,7 @@ class AuditEventType(str, Enum):
     llm_response_parse_failed = "llm_response_parse_failed"
     llm_usage_recorded = "llm_usage_recorded"
     session_capsule_refreshed = "session_capsule_refreshed"
+    session_terminated = "session_terminated"
 
 
 class SessionToolContextStatus(str, Enum):

@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     mcp_catalog_path: str = "./allmcps"
     mcp_enabled_providers: str = "aws,digital-ocean"
     mcp_server_timeout_seconds: int = Field(default=30, ge=5, le=120)
+    mcp_strict_init: bool = True
+    mcp_session_ttl_minutes: int = Field(default=60, ge=5, le=1440)
+    mcp_idle_ttl_minutes: int = Field(default=30, ge=1, le=1440)
+    mcp_http_max_body_bytes: int = Field(default=1_048_576, ge=1024, le=16_777_216)
 
 
 settings = Settings()

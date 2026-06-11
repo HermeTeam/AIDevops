@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from fastapi.testclient import TestClient
 
+from smart_mcp_control_plane.config import settings
 from smart_mcp_control_plane.main import create_app
 from smart_mcp_control_plane.services.bootstrap import build_app_state
 from smart_mcp_control_plane.services.errors import bad_request
@@ -44,9 +47,10 @@ class InvalidLLMClient(FakeLLMClient):
 
 
 @pytest.fixture
-def llm_client() -> TestClient:
+def llm_client() -> Iterator[TestClient]:
     app_state = build_app_state(llm_client=FakeLLMClient())
-    return TestClient(create_app(app_state=app_state))
+    with TestClient(create_app(app_state=app_state)) as client:
+        yield client
 
 
 def test_session_tools_list_returns_get_more_context(llm_client):
@@ -191,20 +195,21 @@ def test_invalid_llm_response_returns_deterministic_error():
     assert next(iter(app_state.service.store.llm_interactions.values())).status == "failed"
 
 
-def test_missing_openrouter_key_does_not_break_startup_but_blocks_llm_call(client):
-    start = client.get("/mcp/sessions/session-openrouter/tools/list")
-    assert start.status_code == 200
+def test_missing_openrouter_key_does_not_break_startup_but_blocks_llm_call(monkeypatch):
+    monkeypatch.setattr(settings, "openrouter_api_key", "")
+    with TestClient(create_app()) as client:
+        start = client.get("/mcp/sessions/session-openrouter/tools/list")
+        assert start.status_code == 200
+        response = client.post(
+            "/mcp/sessions/session-openrouter/tools/call",
+            json={
+                "tool_name": "getMoreContext",
+                "arguments": {"context_request_id": start.json()["context_request_id"], "task_description": "Plan a SaaS app."},
+            },
+        )
 
-    response = client.post(
-        "/mcp/sessions/session-openrouter/tools/call",
-        json={
-            "tool_name": "getMoreContext",
-            "arguments": {"context_request_id": start.json()["context_request_id"], "task_description": "Plan a SaaS app."},
-        },
-    )
-
-    assert response.status_code == 503
-    assert response.json()["detail"]["reasonCode"] == "llm_unavailable"
+        assert response.status_code == 503
+        assert response.json()["detail"]["reasonCode"] == "llm_unavailable"
 
 
 def test_session_audit_events_are_recorded_for_llm_flow(llm_client):

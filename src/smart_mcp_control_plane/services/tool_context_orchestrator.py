@@ -26,13 +26,19 @@ from smart_mcp_control_plane.services.store import InMemoryStore
 
 GET_MORE_CONTEXT_TOOL = {
     "name": "getMoreContext",
-    "description": "Передай в функцию getMoreContext расширенное описание задачи пользователя.",
+    "description": "Describe your cloud infrastructure task in detail. The system will use this description to select the most relevant tools for your session.",
     "inputSchema": {
         "type": "object",
         "required": ["context_request_id", "task_description"],
         "properties": {
-            "context_request_id": {"type": "string"},
-            "task_description": {"type": "string"},
+            "context_request_id": {
+                "type": "string",
+                "description": "The context request ID from the previous tools/list response.",
+            },
+            "task_description": {
+                "type": "string",
+                "description": "Detailed description of the cloud infrastructure task.",
+            },
         },
     },
     "outputSchema": {"type": "object"},
@@ -60,7 +66,10 @@ class ToolContextOrchestrator:
             workspace_id=self.control_plane.default_workspace_id,
             user_id=self.control_plane.default_user_id,
             agent_id=self.control_plane.default_agent_id,
-            clarification_prompt="Передай в функцию getMoreContext расширенное описание задачи пользователя.",
+            clarification_prompt=(
+                "Describe your cloud infrastructure task in detail. "
+                "Call getMoreContext with the context_request_id and your task description."
+            ),
         )
         self.store.tool_context_requests[request.id] = request
         profile.status = SessionToolContextStatus.awaiting_context
