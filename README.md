@@ -292,7 +292,8 @@ Current scope:
 
 - supported: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`, `completion/complete`, `resources/list`, `prompts/list`;
 - supported transport lifecycle: `Mcp-Session-Id` based sessions + `DELETE /mcp` termination;
-- not yet supported: `GET /mcp` SSE streaming, server-initiated notifications, progress streaming.
+- **NEW**: `GET /mcp` SSE streaming (supports anonymous connections and session-bound streams with periodic keepalive);
+- **NEW**: `OPTIONS /mcp` for CORS preflight support.
 
 ### Start the backend
 
@@ -413,6 +414,67 @@ curl -X DELETE "http://127.0.0.1:8000/mcp" \
   -H "Mcp-Session-Id: <session-id>"
 ```
 
+### End-to-End (E2E) HTTP Test Case
+
+The following bash script demonstrates a complete, successful E2E flow for the task: *"Create index.html with hello world and deploy it on AWS EC2 with Elastic IP"*. 
+
+> **Prerequisite:** Ensure `SMART_MCP_OPENROUTER_API_KEY` is correctly set in your `.env.docker` file, and the backend container has been restarted to load it.
+
+```bash
+MCP_URL="http://127.0.0.1:8000/mcp"
+
+# 1. Initialize
+INIT_RESPONSE=$(curl -s -D- -X POST "$MCP_URL" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}')
+SESSION_ID=$(echo "$INIT_RESPONSE" | grep -i "mcp-session-id" | tr -d '\r' | awk '{print $2}')
+
+# 2. Notify initialized
+curl -s -X POST "$MCP_URL" -H "Content-Type: application/json" -H "Mcp-Session-Id: $SESSION_ID" \
+  -d '{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}'
+
+# 3. List tools (returns getMoreContext)
+curl -s -X POST "$MCP_URL" -H "Content-Type: application/json" -H "Mcp-Session-Id: $SESSION_ID" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+
+# 4. Get context_request_id via completion
+COMPLETION_RESPONSE=$(curl -s -X POST "$MCP_URL" -H "Content-Type: application/json" -H "Mcp-Session-Id: $SESSION_ID" \
+  -d '{"jsonrpc":"2.0","id":3,"method":"completion/complete","params":{"ref":{"type":"ref/tool","name":"getMoreContext"},"argument":{"name":"context_request_id","value":""}}}')
+CONTEXT_REQUEST_ID=$(echo "$COMPLETION_RESPONSE" | python3 -c "import sys, json; print(json.load(sys.stdin)['result']['completion']['values'][0])")
+
+# 5. Call getMoreContext with the task description
+curl -s -X POST "$MCP_URL" -H "Content-Type: application/json" -H "Mcp-Session-Id: $SESSION_ID" \
+  -d "{
+    \"jsonrpc\":\"2.0\",
+    \"id\":4,
+    \"method\":\"tools/call\",
+    \"params\":{
+      \"name\":\"getMoreContext\",
+      \"arguments\":{
+        \"context_request_id\":\"$CONTEXT_REQUEST_ID\",
+        \"task_description\":\"Create a simple index.html file with hello world content and deploy it on AWS EC2 instance with an Elastic IP address. The EC2 instance should be in us-east-1 region, use t3.micro instance type, and have security group allowing HTTP (port 80) and SSH (port 22) access.\"
+      }
+    }
+  }"
+
+# 6. List tools again (now returns the filtered Tool Capsule: planning.generate_architecture, cost.estimate_monthly, security.review_plan, iac.generate_terraform)
+curl -s -X POST "$MCP_URL" -H "Content-Type: application/json" -H "Mcp-Session-Id: $SESSION_ID" \
+  -d '{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{}}'
+
+# 7. Call the generated planning tool
+curl -s -X POST "$MCP_URL" -H "Content-Type: application/json" -H "Mcp-Session-Id: $SESSION_ID" \
+  -d '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"planning.generate_architecture","arguments":{}}}'
+
+# 8. Terminate the session
+curl -s -X DELETE "$MCP_URL" -H "Mcp-Session-Id: $SESSION_ID"
+```
+
+**Expected Outcome:**
+- Step 5 returns a structured response with `policy_decision: "allowed"`, listing the selected safe tools and hiding dangerous ones (`aws.apply_terraform`, `aws.delete_resource`) due to the `plan_only` policy.
+- Step 7 successfully executes the architecture generation and logs an audit event.
+- Step 8 returns `200 OK`, and any subsequent request with the same `SESSION_ID` returns `404 Not Found`.
+
 Frontend checks:
 
 ```bash
@@ -442,12 +504,16 @@ npm run build
 ```bash
 cp .env.docker .env
 
+# IMPORTANT: Ensure SMART_MCP_OPENROUTER_API_KEY is set in .env.docker for LLM features (getMoreContext) to work.
+
 # Minimum deployment (without MongoDB)
 docker compose up -d
 
 # With MongoDB persistence
 SMART_MCP_USE_MONGODB=true docker compose --profile all up -d
 ```
+
+> **Note:** The `docker-compose.yml` backend service now explicitly includes `env_file: .env.docker` to ensure all required environment variables (including LLM API keys) are correctly loaded into the container.
 
 After startup:
 - Frontend: `http://localhost:3000`

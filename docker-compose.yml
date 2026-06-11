@@ -6,6 +6,8 @@ services:
     image: smart-mcp-backend:latest
     container_name: smart-mcp-backend
     restart: unless-stopped
+    env_file:
+      - .env.docker
     ports:
       - "${SMART_MCP_BACKEND_PORT:-8000}:8000"
     environment:
