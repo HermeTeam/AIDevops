@@ -308,10 +308,6 @@ def test_cleanup_skips_locked_session(static_client):
 
 
 def test_get_mcp_sse_stream_errors(static_client):
-    # GET without session ID returns 400 (bad request)
-    response = static_client.get("/mcp")
-    assert response.status_code == 400
-
     # GET with invalid session ID returns 404
     response = static_client.get("/mcp", headers={"Mcp-Session-Id": "nonexistent"})
     assert response.status_code == 404
@@ -322,9 +318,17 @@ def test_get_mcp_sse_stream_handler(static_client):
     import asyncio
 
     handler = static_client.app.state.mcp_http_handler
-    session_id = _initialize_session(static_client)
 
-    # Test handler directly (bypasses streaming response issue with TestClient)
+    # GET without session ID should return 200 (anonymous SSE, spec-compliant)
+    status, headers, generator = asyncio.run(handler.handle_get({}))
+    assert status == 200
+    assert headers["Content-Type"] == "text/event-stream"
+    assert generator is not None
+    first_event = asyncio.run(generator.__anext__())
+    assert b"event: endpoint" in first_event
+
+    # GET with valid session ID should also return 200 with SSE
+    session_id = _initialize_session(static_client)
     status, headers, generator = asyncio.run(handler.handle_get({"Mcp-Session-Id": session_id}))
     assert status == 200
     assert headers["Content-Type"] == "text/event-stream"

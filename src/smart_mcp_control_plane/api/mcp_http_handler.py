@@ -143,13 +143,13 @@ class McpHttpHandler:
         return 200, {}
 
     async def handle_get(self, headers: dict[str, str]) -> tuple[int, dict[str, str], AsyncGenerator[bytes, None] | None]:
+        # Per MCP Streamable HTTP spec, Mcp-Session-Id is OPTIONAL for GET SSE.
+        # If present and invalid, reject; otherwise accept (even without session).
         session_id = self._extract_session_id(headers)
-        if not session_id:
-            return 400, {"Allow": "POST, DELETE"}, None
-        if not self._session_exists(session_id):
+        if session_id and not self._session_exists(session_id):
             return 404, {}, None
 
-        self._session_last_active[session_id] = utc_now()
+        label = session_id or "anonymous"
 
         async def sse_stream() -> AsyncGenerator[bytes, None]:
             try:
@@ -160,12 +160,13 @@ class McpHttpHandler:
                     yield ":\r\n".encode("utf-8")
                     await asyncio.sleep(MCP_SSE_KEEPALIVE_SECONDS)
             except asyncio.CancelledError:
-                logger.debug("SSE stream cancelled for session %s", session_id)
+                logger.debug("SSE stream cancelled for session %s", label)
                 yield "event: disconnect\r\ndata: cancelled\r\n\r\n".encode("utf-8")
             except Exception:
-                logger.exception("SSE stream error for session %s", session_id)
+                logger.exception("SSE stream error for session %s", label)
             finally:
-                self._session_last_active[session_id] = utc_now()
+                if session_id:
+                    self._session_last_active[session_id] = utc_now()
 
         response_headers = {
             "Content-Type": "text/event-stream",

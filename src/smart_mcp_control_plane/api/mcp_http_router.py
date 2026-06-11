@@ -53,4 +53,17 @@ def create_mcp_http_router(handler: McpHttpHandler) -> APIRouter:
             media_type="text/event-stream",
         )
 
+    @router.options("/mcp")
+    async def mcp_options() -> Response:
+        # Allow preflight requests for MCP HTTP endpoint
+        return Response(
+            status_code=200,
+            headers={
+                "Allow": "POST, GET, DELETE, OPTIONS",
+                "Access-Control-Allow-Methods": "POST, GET, DELETE, OPTIONS",
+                "Access-Control-Allow-Headers": "Content-Type, Mcp-Session-Id, Accept, Authorization",
+                "Access-Control-Max-Age": "86400",
+            },
+        )
+
     return router
