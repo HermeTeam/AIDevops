@@ -157,7 +157,7 @@ This adapter:
 - exposes SmartMCP tools through the standard MCP `stdio` transport;
 - additionally exposes utility tools: `mcp.list_servers`, `mcp.connect_server`, `mcp.list_connected_tools`.
 
-> Important: this is a dev/test adapter for local integration. The repository does not yet include a separate production-ready Streamable HTTP MCP endpoint for external clients, so for Claude Code, Codex, OpenCode, and KiloCode you should use `stdio`.
+> Important: the repository now includes an MCP HTTP endpoint at `POST /mcp` and `DELETE /mcp` for session termination. The stdio adapter remains the safest fallback for local development and for clients whose HTTP MCP transport expects SSE/streaming semantics that are not part of the current Phase 1 implementation.
 
 ### Common prerequisites
 
@@ -281,6 +281,138 @@ If the client does not see the tools, first check:
 - that the path to `tests/fixtures/smart_mcp_inspector_stdio_server.py` is absolute;
 - that the client actually started a `stdio` process rather than trying to interpret an MCP method as a shell command.
 
+## MCP HTTP Endpoint
+
+SmartMCP now exposes an MCP-compatible HTTP endpoint:
+
+- `POST /mcp`
+- `DELETE /mcp`
+
+Current scope:
+
+- supported: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`, `completion/complete`, `resources/list`, `prompts/list`;
+- supported transport lifecycle: `Mcp-Session-Id` based sessions + `DELETE /mcp` termination;
+- not yet supported: `GET /mcp` SSE streaming, server-initiated notifications, progress streaming.
+
+### Start the backend
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e .[dev]
+uvicorn smart_mcp_control_plane.main:app --reload
+```
+
+The MCP HTTP endpoint will be available at `http://127.0.0.1:8000/mcp`.
+
+### Claude Code over HTTP
+
+```json
+{
+  "mcpServers": {
+    "smartmcp": {
+      "type": "http",
+      "url": "http://127.0.0.1:8000/mcp"
+    }
+  }
+}
+```
+
+### Codex over HTTP
+
+```toml
+[mcp_servers.smartmcp]
+url = "http://127.0.0.1:8000/mcp"
+```
+
+### OpenCode
+
+OpenCode compatibility with the current POST-only MCP HTTP transport still needs verification. Until that is confirmed, prefer the stdio configuration shown above.
+
+### KiloCode over HTTP
+
+```jsonc
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "mcp": {
+    "smartmcp": {
+      "type": "remote",
+      "url": "http://127.0.0.1:8000/mcp",
+      "enabled": true
+    }
+  }
+}
+```
+
+### MCP session flow
+
+1. `POST /mcp` with `initialize`
+2. Read `Mcp-Session-Id` from the response headers
+3. `POST /mcp` with `notifications/initialized` and the same `Mcp-Session-Id`
+4. `POST /mcp` with `tools/list` to receive `getMoreContext`
+5. Optionally call `completion/complete` for `getMoreContext.context_request_id`
+6. `POST /mcp` with `tools/call` for `getMoreContext`
+7. `POST /mcp` with `tools/list` again to receive the selected tool set
+8. `POST /mcp` with `tools/call` for the actual tool you want to execute
+9. `DELETE /mcp` with the same `Mcp-Session-Id` to terminate the session
+
+### Example JSON-RPC calls
+
+Initialize:
+
+```bash
+curl -i -X POST "http://127.0.0.1:8000/mcp" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {}
+  }'
+```
+
+List tools after initialization:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/mcp" \
+  -H "Content-Type: application/json" \
+  -H "Mcp-Session-Id: <session-id>" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "tools/list",
+    "params": {}
+  }'
+```
+
+Call `getMoreContext`:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/mcp" \
+  -H "Content-Type: application/json" \
+  -H "Mcp-Session-Id: <session-id>" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "tools/call",
+    "params": {
+      "name": "getMoreContext",
+      "arguments": {
+        "context_request_id": "<context-request-id>",
+        "task_description": "Plan a FastAPI SaaS app on AWS under 300 USD per month."
+      }
+    }
+  }'
+```
+
+Terminate the session:
+
+```bash
+curl -X DELETE "http://127.0.0.1:8000/mcp" \
+  -H "Mcp-Session-Id: <session-id>"
+```
+
 Frontend checks:
 
 ```bash
@@ -295,6 +427,8 @@ npm run build
 
 - `POST /api/cloud-accounts/aws/connect`
 - `POST /api/control-plane/plan`
+- `POST /mcp`
+- `DELETE /mcp`
 - `GET /mcp/tools/list/{capsule_id}`
 - `POST /mcp/tools/call/{capsule_id}`
 - `GET /api/tool-capsules/{capsule_id}`

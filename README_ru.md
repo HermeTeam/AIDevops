@@ -98,7 +98,7 @@ SMART_MCP_RUN_INSPECTOR_TESTS=1 pytest -m inspector
 Запуск Inspector из терминала:
 
 ```bash
-npx @modelcontextprotocol/inspector python3 tests/fixtures/smart_mcp_inspector_stdio_server.py
+npx @modelcontextprotocol/inspector .venv/bin/python3 tests/fixtures/smart_mcp_inspector_stdio_server.py
 ```
 
 После запуска откройте UI Inspector в браузере.
