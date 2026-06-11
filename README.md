@@ -285,15 +285,24 @@ If the client does not see the tools, first check:
 
 SmartMCP now exposes an MCP-compatible HTTP endpoint suitable for Phase 1 streamable-style MCP integrations:
 
+- `GET /mcp`
 - `POST /mcp`
+- `OPTIONS /mcp`
 - `DELETE /mcp`
 
 Current scope:
 
 - supported: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`, `completion/complete`, `resources/list`, `prompts/list`;
 - supported transport lifecycle: `Mcp-Session-Id` based sessions + `DELETE /mcp` termination;
-- **NEW**: `GET /mcp` SSE streaming (supports anonymous connections and session-bound streams with periodic keepalive);
-- **NEW**: `OPTIONS /mcp` for CORS preflight support.
+- `GET /mcp` SSE streaming (supports anonymous connections and session-bound streams with periodic keepalive);
+- `OPTIONS /mcp` for CORS preflight support;
+- best-effort stale-session recovery for remote MCP clients that retry `tools/call -> getMoreContext` after a backend restart.
+
+### Transport notes
+
+- `GET /mcp` may be opened before `initialize`; anonymous SSE connections are accepted for compatibility with MCP HTTP clients that establish the stream first.
+- If a remote MCP client reuses an old `Mcp-Session-Id` after the backend has restarted, SmartMCP can recover the session on a direct `getMoreContext` tool call and create a fresh context request automatically.
+- Regular post-delete semantics are unchanged: once a session is explicitly terminated with `DELETE /mcp`, follow-up requests with the same session ID still return `404 Not Found`.
 
 ### Start the backend
 
@@ -328,7 +337,7 @@ url = "http://127.0.0.1:8000/mcp"
 
 ### OpenCode
 
-OpenCode compatibility with the current POST-only MCP HTTP transport still needs verification. Until that is confirmed, prefer the stdio configuration shown above.
+OpenCode can use the current MCP HTTP transport now that SmartMCP supports `GET /mcp` SSE streaming and `OPTIONS /mcp`. If a specific OpenCode version still shows transport issues, fall back to the stdio configuration shown above and verify that the remote server is the only enabled SmartMCP entry during testing.
 
 ### KiloCode over HTTP
 
@@ -347,15 +356,18 @@ OpenCode compatibility with the current POST-only MCP HTTP transport still needs
 
 ### MCP session flow
 
-1. `POST /mcp` with `initialize`
-2. Read `Mcp-Session-Id` from the response headers
-3. `POST /mcp` with `notifications/initialized` and the same `Mcp-Session-Id`
-4. `POST /mcp` with `tools/list` to receive `getMoreContext`
-5. Optionally call `completion/complete` for `getMoreContext.context_request_id`
-6. `POST /mcp` with `tools/call` for `getMoreContext`
-7. `POST /mcp` with `tools/list` again to receive the selected tool set
-8. `POST /mcp` with `tools/call` for the actual tool you want to execute
-9. `DELETE /mcp` with the same `Mcp-Session-Id` to terminate the session
+1. Optionally open `GET /mcp` first to establish the SSE stream.
+2. `POST /mcp` with `initialize`
+3. Read `Mcp-Session-Id` from the response headers
+4. `POST /mcp` with `notifications/initialized` and the same `Mcp-Session-Id`
+5. `POST /mcp` with `tools/list` to receive `getMoreContext`
+6. Optionally call `completion/complete` for `getMoreContext.context_request_id`
+7. `POST /mcp` with `tools/call` for `getMoreContext`
+8. `POST /mcp` with `tools/list` again to receive the selected tool set
+9. `POST /mcp` with `tools/call` for the actual tool you want to execute
+10. `DELETE /mcp` with the same `Mcp-Session-Id` to terminate the session
+
+If the backend was restarted and a remote MCP client retries `getMoreContext` using an old session ID, SmartMCP performs best-effort recovery for that session and creates a fresh context request automatically.
 
 ### Example JSON-RPC calls
 
@@ -475,6 +487,48 @@ curl -s -X DELETE "$MCP_URL" -H "Mcp-Session-Id: $SESSION_ID"
 - Step 7 successfully executes the architecture generation and logs an audit event.
 - Step 8 returns `200 OK`, and any subsequent request with the same `SESSION_ID` returns `404 Not Found`.
 
+### MCP client smoke test (KiloCode / `smartmcp-http`)
+
+This smoke test verifies the remote MCP server through the MCP client itself rather than with raw `curl`.
+
+**Recommended Kilo config during the test:**
+- disable the local stdio `smartmcp` server;
+- leave only the remote `smartmcp-http` server enabled;
+- reload MCP servers after backend restarts.
+
+Example `.kilo/kilo.json` fragment:
+
+```jsonc
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "mcp": {
+    "smartmcp-http": {
+      "type": "remote",
+      "url": "http://127.0.0.1:8000/mcp",
+      "enabled": true
+    }
+  }
+}
+```
+
+Smoke procedure:
+
+1. Restart the backend if you changed `.env.docker` or `docker-compose.yml`.
+2. Reload MCPs in the client.
+3. Call `smartmcp-http_getMoreContext` with a task such as:
+   - `Create a simple index.html file with hello world content and deploy it on AWS EC2 instance with an Elastic IP address. The EC2 instance should be in us-east-1 region, use t3.micro instance type, and have a security group allowing HTTP (port 80) and SSH (port 22) access.`
+4. Verify that the tool response contains:
+   - `status: ok`
+   - `policy_decision: allowed`
+   - `selectedToolNames` including `planning.generate_architecture`, `cost.estimate_monthly`, `security.review_plan`, `iac.generate_terraform`
+   - `hiddenToolNames` including `aws.apply_terraform` and `aws.delete_resource`
+5. Continue with the returned tool set from the same remote MCP server.
+
+Observed result in this repository after the transport fixes:
+- `smartmcp-http_getMoreContext` succeeds as a real MCP tool call;
+- Tool Capsule creation works after backend restarts;
+- stale session reuse is recovered on `getMoreContext` instead of failing with `Session not found`.
+
 Frontend checks:
 
 ```bash
@@ -489,7 +543,9 @@ npm run build
 
 - `POST /api/cloud-accounts/aws/connect`
 - `POST /api/control-plane/plan`
+- `GET /mcp`
 - `POST /mcp`
+- `OPTIONS /mcp`
 - `DELETE /mcp`
 - `GET /mcp/tools/list/{capsule_id}`
 - `POST /mcp/tools/call/{capsule_id}`

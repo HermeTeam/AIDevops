@@ -82,7 +82,10 @@ class McpHttpHandler:
             return 400, self._jsonrpc_error(request_id, -32600, "Mcp-Session-Id header is required."), {}
 
         if not self._session_exists(session_id):
-            return 404, self._jsonrpc_error(request_id, -32004, "Session not found."), {}
+            if method == "tools/call" and params.get("name") == "getMoreContext":
+                self._recover_stale_session(session_id)
+            else:
+                return 404, self._jsonrpc_error(request_id, -32004, "Session not found."), {}
 
         if method == "notifications/initialized":
             self._initialized_sessions.add(session_id)
@@ -246,9 +249,13 @@ class McpHttpHandler:
                     "getMoreContext requires context_request_id and task_description string arguments.",
                     400,
                 )
-            result, _, _, usage = await self.orchestrator.complete_context_request(
+            resolved_context_request_id = self._resolve_context_request_id_for_tool_call(
                 session_id=session_id,
                 context_request_id=context_request_id,
+            )
+            result, _, _, usage = await self.orchestrator.complete_context_request(
+                session_id=session_id,
+                context_request_id=resolved_context_request_id,
                 task_description=task_description,
             )
             return self._tool_output_to_mcp_result(result, llm_usage=usage)
@@ -396,6 +403,29 @@ class McpHttpHandler:
         self._session_created_at[session_id] = now
         self._session_last_active[session_id] = now
         return session_id
+
+    def _recover_stale_session(self, session_id: str) -> None:
+        logger.warning("Recovering stale MCP HTTP session %s after client reuse.", session_id)
+        now = utc_now()
+        self._session_created_at[session_id] = now
+        self._session_last_active[session_id] = now
+        self._initialized_sessions.add(session_id)
+
+    def _resolve_context_request_id_for_tool_call(self, *, session_id: str, context_request_id: str) -> str:
+        profile = self.store.session_profiles.get(session_id)
+        if profile and profile.current_context_request_id:
+            current_request = self.store.tool_context_requests.get(profile.current_context_request_id)
+            if (
+                current_request is not None
+                and current_request.status.name == "awaiting_context"
+                and profile.current_context_request_id == context_request_id
+            ):
+                return context_request_id
+            if current_request is not None and current_request.status.name == "awaiting_context":
+                return profile.current_context_request_id
+
+        _, request, _ = self.orchestrator.start_context_request(session_id)
+        return request.id
 
     def _session_exists(self, session_id: str) -> bool:
         return session_id in self._session_created_at
