@@ -307,6 +307,33 @@ def test_cleanup_skips_locked_session(static_client):
     assert session_id in handler._session_created_at
 
 
-def test_get_mcp_is_not_allowed(static_client):
+def test_get_mcp_sse_stream_errors(static_client):
+    # GET without session ID returns 400 (bad request)
     response = static_client.get("/mcp")
-    assert response.status_code == 405
+    assert response.status_code == 400
+
+    # GET with invalid session ID returns 404
+    response = static_client.get("/mcp", headers={"Mcp-Session-Id": "nonexistent"})
+    assert response.status_code == 404
+
+
+def test_get_mcp_sse_stream_handler(static_client):
+    """Verify SSE streaming is configured correctly by testing the handler directly."""
+    import asyncio
+
+    handler = static_client.app.state.mcp_http_handler
+    session_id = _initialize_session(static_client)
+
+    # Test handler directly (bypasses streaming response issue with TestClient)
+    status, headers, generator = asyncio.run(handler.handle_get({"Mcp-Session-Id": session_id}))
+    assert status == 200
+    assert headers["Content-Type"] == "text/event-stream"
+    assert headers["Cache-Control"] == "no-cache, no-transform"
+    assert headers["Connection"] == "keep-alive"
+    assert headers["X-Accel-Buffering"] == "no"
+    assert generator is not None
+
+    # Read the first SSE event (endpoint event)
+    first_event = asyncio.run(generator.__anext__())
+    assert b"event: endpoint" in first_event
+    assert b"/mcp" in first_event
