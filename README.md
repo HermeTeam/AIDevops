@@ -58,9 +58,9 @@ pip install -e .[dev]
 uvicorn smart_mcp_control_plane.main:app --reload
 ```
 
-The API will be available at `http://127.0.0.1:8000`.
+The API will be available at `http://127.0.0.1:62776`.
 
-OpenAPI: `http://127.0.0.1:8000/docs`
+OpenAPI: `http://127.0.0.1:62776/docs`
 
 ## Tests
 
@@ -313,7 +313,7 @@ pip install -e .[dev]
 uvicorn smart_mcp_control_plane.main:app --reload
 ```
 
-The MCP HTTP endpoint will be available at `http://127.0.0.1:8000/mcp`.
+The MCP HTTP endpoint will be available at `http://127.0.0.1:62776/mcp`.
 
 ### Claude Code over HTTP
 
@@ -322,7 +322,7 @@ The MCP HTTP endpoint will be available at `http://127.0.0.1:8000/mcp`.
   "mcpServers": {
     "smartmcp": {
       "type": "http",
-      "url": "http://127.0.0.1:8000/mcp"
+      "url": "http://127.0.0.1:62776/mcp"
     }
   }
 }
@@ -332,7 +332,7 @@ The MCP HTTP endpoint will be available at `http://127.0.0.1:8000/mcp`.
 
 ```toml
 [mcp_servers.smartmcp]
-url = "http://127.0.0.1:8000/mcp"
+url = "http://127.0.0.1:62776/mcp"
 ```
 
 ### OpenCode
@@ -347,7 +347,7 @@ OpenCode can use the current MCP HTTP transport now that SmartMCP supports `GET 
   "mcp": {
     "smartmcp": {
       "type": "remote",
-      "url": "http://127.0.0.1:8000/mcp",
+      "url": "http://127.0.0.1:62776/mcp",
       "enabled": true
     }
   }
@@ -374,7 +374,7 @@ If the backend was restarted and a remote MCP client retries `getMoreContext` us
 Initialize:
 
 ```bash
-curl -i -X POST "http://127.0.0.1:8000/mcp" \
+curl -i -X POST "http://127.0.0.1:62776/mcp" \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
   -d '{
@@ -388,7 +388,7 @@ curl -i -X POST "http://127.0.0.1:8000/mcp" \
 List tools after initialization:
 
 ```bash
-curl -X POST "http://127.0.0.1:8000/mcp" \
+curl -X POST "http://127.0.0.1:62776/mcp" \
   -H "Content-Type: application/json" \
   -H "Mcp-Session-Id: <session-id>" \
   -d '{
@@ -402,7 +402,7 @@ curl -X POST "http://127.0.0.1:8000/mcp" \
 Call `getMoreContext`:
 
 ```bash
-curl -X POST "http://127.0.0.1:8000/mcp" \
+curl -X POST "http://127.0.0.1:62776/mcp" \
   -H "Content-Type: application/json" \
   -H "Mcp-Session-Id: <session-id>" \
   -d '{
@@ -422,7 +422,7 @@ curl -X POST "http://127.0.0.1:8000/mcp" \
 Terminate the session:
 
 ```bash
-curl -X DELETE "http://127.0.0.1:8000/mcp" \
+curl -X DELETE "http://127.0.0.1:62776/mcp" \
   -H "Mcp-Session-Id: <session-id>"
 ```
 
@@ -433,7 +433,7 @@ The following bash script demonstrates a complete, successful E2E flow for the t
 > **Prerequisite:** Ensure `SMART_MCP_OPENROUTER_API_KEY` is correctly set in your `.env.docker` file, and the backend container has been restarted to load it.
 
 ```bash
-MCP_URL="http://127.0.0.1:8000/mcp"
+MCP_URL="http://127.0.0.1:62776/mcp"
 
 # 1. Initialize
 INIT_RESPONSE=$(curl -s -D- -X POST "$MCP_URL" \
@@ -504,7 +504,7 @@ Example `.kilo/kilo.json` fragment:
   "mcp": {
     "smartmcp-http": {
       "type": "remote",
-      "url": "http://127.0.0.1:8000/mcp",
+      "url": "http://127.0.0.1:62776/mcp",
       "enabled": true
     }
   }
@@ -573,7 +573,7 @@ SMART_MCP_USE_MONGODB=true docker compose --profile all up -d
 
 After startup:
 - Frontend: `http://localhost:3000`
-- OpenAPI docs: `http://localhost:8000/docs` (exposed by nginx)
+- OpenAPI docs: `http://localhost:62776/docs`
 
 ## Docker (development)
 
@@ -581,7 +581,7 @@ After startup:
 docker compose -f docker-compose.dev.yml --profile all up -d
 ```
 
-Dev ports: frontend `:3000`, backend `:8000`, mongo `:27017`.
+Dev ports: frontend `:3000`, backend `:62776`, mongo `:27017`.
 
 ## Limitations of the current implementation
 

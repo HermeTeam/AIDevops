@@ -58,9 +58,9 @@ pip install -e .[dev]
 uvicorn smart_mcp_control_plane.main:app --reload
 ```
 
-API будет доступен на `http://127.0.0.1:8000`.
+API будет доступен на `http://127.0.0.1:62776`.
 
-OpenAPI: `http://127.0.0.1:8000/docs`
+OpenAPI: `http://127.0.0.1:62776/docs`
 
 ## Тесты
 
@@ -306,7 +306,7 @@ uvicorn smart_mcp_control_plane.main:app --reload
 Endpoint будет доступен по адресу:
 
 ```text
-http://127.0.0.1:8000/mcp
+http://127.0.0.1:62776/mcp
 ```
 
 ### Claude Code через HTTP
@@ -316,7 +316,7 @@ http://127.0.0.1:8000/mcp
   "mcpServers": {
     "smartmcp": {
       "type": "http",
-      "url": "http://127.0.0.1:8000/mcp"
+      "url": "http://127.0.0.1:62776/mcp"
     }
   }
 }
@@ -326,7 +326,7 @@ http://127.0.0.1:8000/mcp
 
 ```toml
 [mcp_servers.smartmcp]
-url = "http://127.0.0.1:8000/mcp"
+url = "http://127.0.0.1:62776/mcp"
 ```
 
 ### OpenCode
@@ -341,7 +341,7 @@ url = "http://127.0.0.1:8000/mcp"
   "mcp": {
     "smartmcp": {
       "type": "remote",
-      "url": "http://127.0.0.1:8000/mcp",
+      "url": "http://127.0.0.1:62776/mcp",
       "enabled": true
     }
   }
@@ -365,7 +365,7 @@ url = "http://127.0.0.1:8000/mcp"
 Initialize:
 
 ```bash
-curl -i -X POST "http://127.0.0.1:8000/mcp" \
+curl -i -X POST "http://127.0.0.1:62776/mcp" \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
   -d '{
@@ -379,7 +379,7 @@ curl -i -X POST "http://127.0.0.1:8000/mcp" \
 List tools:
 
 ```bash
-curl -X POST "http://127.0.0.1:8000/mcp" \
+curl -X POST "http://127.0.0.1:62776/mcp" \
   -H "Content-Type: application/json" \
   -H "Mcp-Session-Id: <session-id>" \
   -d '{
@@ -393,7 +393,7 @@ curl -X POST "http://127.0.0.1:8000/mcp" \
 Call `getMoreContext`:
 
 ```bash
-curl -X POST "http://127.0.0.1:8000/mcp" \
+curl -X POST "http://127.0.0.1:62776/mcp" \
   -H "Content-Type: application/json" \
   -H "Mcp-Session-Id: <session-id>" \
   -d '{
@@ -413,7 +413,7 @@ curl -X POST "http://127.0.0.1:8000/mcp" \
 Terminate session:
 
 ```bash
-curl -X DELETE "http://127.0.0.1:8000/mcp" \
+curl -X DELETE "http://127.0.0.1:62776/mcp" \
   -H "Mcp-Session-Id: <session-id>"
 ```
 
@@ -455,7 +455,7 @@ SMART_MCP_USE_MONGODB=true docker compose --profile all up -d
 
 After start:
 - Frontend: `http://localhost:3000`
-- OpenAPI docs: `http://localhost:8000/docs` (exposed by nginx)
+- OpenAPI docs: `http://localhost:62776/docs`
 
 ## Docker (development)
 
@@ -463,7 +463,7 @@ After start:
 docker compose -f docker-compose.dev.yml --profile all up -d
 ```
 
-Dev ports: frontend `:3000`, backend `:8000`, mongo `:27017`.
+Dev ports: frontend `:3000`, backend `:62776`, mongo `:27017`.
 
 ## Ограничения текущей реализации
 
