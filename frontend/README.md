@@ -28,12 +28,12 @@ npm install
 npm run dev
 ```
 
-Default API base URL is `http://127.0.0.1:8000`.
+Default API base URL is `http://127.0.0.1:62776`.
 
 Override it with:
 
 ```bash
-VITE_SMART_MCP_API_BASE_URL=http://127.0.0.1:8000 npm run dev
+VITE_SMART_MCP_API_BASE_URL=http://127.0.0.1:62776 npm run dev
 ```
 
 ## Checks
