@@ -549,3 +549,79 @@ def test_get_mcp_sse_stream_handler(static_client):
     first_event = asyncio.run(generator.__anext__())
     assert b"event: endpoint" in first_event
     assert b"/mcp" in first_event
+
+
+def test_compacted_tool_name_resolution_via_direct_call(static_client):
+    """Compacted names like 'planninggenerate_architecture' (dots stripped) should match
+    'planning.generate_architecture' via the compacted name fallback in control_plane.call_tool."""
+    session_id = _initialize_session(static_client)
+    context_request_id = _start_context(static_client, session_id)
+
+    # Complete getMoreContext to create a capsule
+    complete = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request(
+            "tools/call",
+            {
+                "name": "getMoreContext",
+                "arguments": {
+                    "context_request_id": context_request_id,
+                    "task_description": "Plan a FastAPI SaaS app on AWS under 300 USD per month.",
+                },
+            },
+        ),
+    )
+    assert complete.status_code == 200
+
+    # Call with compacted name (dots stripped)
+    compacted_name = "planninggenerate_architecture"
+    call_result = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request("tools/call", {"name": compacted_name, "arguments": {}}),
+    )
+    assert call_result.status_code == 200
+    structured = call_result.json()["result"]["structuredContent"]
+    assert structured["status"] == "ok"
+    assert structured["policy_decision"] == "allowed"
+    assert structured["summary"] != "Architecture summary unavailable."
+
+
+def test_compacted_tool_name_resolution_via_bridge_call(static_client):
+    """Compacted names should also work through the capsule.call_tool bridge."""
+    session_id = _initialize_session(static_client)
+    context_request_id = _start_context(static_client, session_id)
+
+    complete = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request(
+            "tools/call",
+            {
+                "name": "getMoreContext",
+                "arguments": {
+                    "context_request_id": context_request_id,
+                    "task_description": "Plan a FastAPI SaaS app on AWS under 300 USD per month.",
+                },
+            },
+        ),
+    )
+    assert complete.status_code == 200
+
+    # Call via capsule.call_tool bridge with compacted target_name
+    bridge_call = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request(
+            "tools/call",
+            {
+                "name": "capsule.call_tool",
+                "arguments": {"tool_name": "costestimatemonthly", "arguments": {}},
+            },
+        ),
+    )
+    assert bridge_call.status_code == 200
+    structured = bridge_call.json()["result"]["structuredContent"]
+    assert structured["status"] == "ok"
+    assert structured["summary"] == "Generated monthly cost estimate."
