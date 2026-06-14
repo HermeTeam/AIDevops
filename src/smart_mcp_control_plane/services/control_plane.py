@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from typing import Any
@@ -132,11 +133,42 @@ class ControlPlaneService:
         capsule = self._require_capsule(capsule_id)
         return [self.store.tool_registry[tool_id] for tool_id in capsule.selected_tool_ids]
 
+    @staticmethod
+    def _compact_name(name: str) -> str:
+        """Strip all non-alphanumeric characters and lowercase for fuzzy matching."""
+        return re.sub(r"[^a-z0-9]", "", name.lower())
+
     def call_tool(self, capsule_id: str, tool_name: str, arguments: dict[str, Any]) -> ToolOutput:
         capsule = self._require_capsule(capsule_id)
-        tool = next((tool for tool in self.list_tools(capsule_id) if tool.name == tool_name), None)
+        capsule_tools = self.list_tools(capsule_id)
+
+        # Exact match first
+        tool = next((t for t in capsule_tools if t.name == tool_name), None)
+
+        # Fallback: compacted name matching (handles dot-stripped names like
+        # 'planninggenerate_architecture' → 'planning.generate_architecture')
         if tool is None:
-            if any(hidden.name == tool_name for hidden in capsule.hidden_tools):
+            compact_requested = self._compact_name(tool_name)
+            tool = next(
+                (t for t in capsule_tools if self._compact_name(t.name) == compact_requested),
+                None,
+            )
+            if tool is not None:
+                logger.info(
+                    "Resolved compacted tool name: requested=%s compact=%s matched=%s capsule_id=%s",
+                    tool_name,
+                    compact_requested,
+                    tool.name,
+                    capsule_id,
+                )
+
+        if tool is None:
+            # Check hidden tools with both exact and compacted matching
+            compact_requested = self._compact_name(tool_name)
+            if any(
+                hidden.name == tool_name or self._compact_name(hidden.name) == compact_requested
+                for hidden in capsule.hidden_tools
+            ):
                 raise forbidden("hidden_tool", "Tool is hidden by policy for this capsule.")
             raise not_found("tool_not_in_capsule", "Tool is not available in the active Tool Capsule.")
 
