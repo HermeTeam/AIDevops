@@ -18,7 +18,13 @@ from smart_mcp_control_plane.domain.models import (
 from smart_mcp_control_plane.services.control_plane import ControlPlaneService
 from smart_mcp_control_plane.services.errors import ServiceError
 from smart_mcp_control_plane.services.store import InMemoryStore
-from smart_mcp_control_plane.services.tool_context_orchestrator import GET_MORE_CONTEXT_TOOL, ToolContextOrchestrator
+from smart_mcp_control_plane.services.tool_context_orchestrator import (
+    CAPSULE_CALL_TOOL,
+    CAPSULE_LIST_TOOLS_TOOL,
+    SESSION_CONTROL_TOOLS,
+    ToolContextOrchestrator,
+    normalize_session_tool_name,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -203,7 +209,7 @@ class McpHttpHandler:
         result = {
             "protocolVersion": self.PROTOCOL_VERSION,
             "capabilities": {
-                "tools": {"listChanged": False},
+                "tools": {"listChanged": True},
                 "completions": {},
             },
             "serverInfo": {
@@ -217,19 +223,53 @@ class McpHttpHandler:
         profile = self.store.session_profiles.get(session_id)
         if profile is None or profile.status == SessionToolContextStatus.empty:
             _, _, tools = self.orchestrator.start_context_request(session_id)
+            logger.info(
+                "MCP tools/list initialized session context: session_id=%s state=%s tools=%s",
+                session_id,
+                SessionToolContextStatus.awaiting_context.value,
+                [tool["name"] for tool in tools],
+            )
             return {"tools": [self._tool_dict_to_mcp(tool) for tool in tools]}
 
         if profile.status in {SessionToolContextStatus.awaiting_context, SessionToolContextStatus.llm_processing}:
-            return {"tools": [self._tool_dict_to_mcp(GET_MORE_CONTEXT_TOOL)]}
+            logger.info(
+                "MCP tools/list returned session-control tools: session_id=%s state=%s tools=%s",
+                session_id,
+                profile.status.value,
+                [tool["name"] for tool in SESSION_CONTROL_TOOLS],
+            )
+            return {"tools": [self._tool_dict_to_mcp(tool) for tool in SESSION_CONTROL_TOOLS]}
 
         if profile.status == SessionToolContextStatus.capsule_ready:
             capsule = self._get_active_capsule(profile.current_capsule_id)
             if capsule is None:
                 _, _, tools = self.orchestrator.start_context_request(session_id)
+                logger.info(
+                    "MCP tools/list restarted expired or missing capsule: session_id=%s prior_capsule_id=%s state=%s tools=%s",
+                    session_id,
+                    profile.current_capsule_id,
+                    SessionToolContextStatus.awaiting_context.value,
+                    [tool["name"] for tool in tools],
+                )
                 return {"tools": [self._tool_dict_to_mcp(tool) for tool in tools]}
-            return {"tools": [self._tool_to_mcp(tool) for tool in self.service.list_tools(capsule.id)]}
+            tools = [self._tool_dict_to_mcp(tool) for tool in SESSION_CONTROL_TOOLS]
+            tools.extend(self._tool_to_mcp(tool) for tool in self.service.list_tools(capsule.id))
+            logger.info(
+                "MCP tools/list returned capsule tools: session_id=%s capsule_id=%s state=%s tools=%s",
+                session_id,
+                capsule.id,
+                profile.status.value,
+                [tool["name"] for tool in tools],
+            )
+            return {"tools": tools}
 
         _, _, tools = self.orchestrator.start_context_request(session_id)
+        logger.info(
+            "MCP tools/list fell back to session-control tools: session_id=%s state=%s tools=%s",
+            session_id,
+            SessionToolContextStatus.awaiting_context.value,
+            [tool["name"] for tool in tools],
+        )
         return {"tools": [self._tool_dict_to_mcp(tool) for tool in tools]}
 
     async def _handle_tools_call(self, session_id: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -239,6 +279,15 @@ class McpHttpHandler:
         arguments = params.get("arguments") or {}
         if not isinstance(arguments, dict):
             raise ServiceError("invalid_tool_arguments", "tools/call requires object arguments.", 400)
+        original_name = name
+        name = normalize_session_tool_name(name)
+        logger.info(
+            "MCP tools/call received: session_id=%s tool_name=%s normalized_tool_name=%s argument_keys=%s",
+            session_id,
+            original_name,
+            name,
+            sorted(arguments.keys()),
+        )
 
         if name == "getMoreContext":
             context_request_id = arguments.get("context_request_id")
@@ -253,12 +302,38 @@ class McpHttpHandler:
                 session_id=session_id,
                 context_request_id=context_request_id,
             )
+            logger.info(
+                "MCP getMoreContext resolving request id: session_id=%s provided_context_request_id=%s resolved_context_request_id=%s",
+                session_id,
+                context_request_id,
+                resolved_context_request_id,
+            )
             result, _, _, usage = await self.orchestrator.complete_context_request(
                 session_id=session_id,
                 context_request_id=resolved_context_request_id,
                 task_description=task_description,
             )
             return self._tool_output_to_mcp_result(result, llm_usage=usage)
+
+        if name == CAPSULE_LIST_TOOLS_TOOL["name"]:
+            result = self.orchestrator.describe_session_capsule_tools(session_id=session_id)
+            return self._tool_output_to_mcp_result(result)
+
+        if name == CAPSULE_CALL_TOOL["name"]:
+            target_tool_name = arguments.get("tool_name")
+            target_arguments = arguments.get("arguments", {})
+            if not isinstance(target_tool_name, str) or not isinstance(target_arguments, dict):
+                raise ServiceError(
+                    "invalid_tool_arguments",
+                    "capsule.call_tool requires tool_name string and arguments object fields.",
+                    400,
+                )
+            result = self.orchestrator.call_session_tool(
+                session_id=session_id,
+                tool_name=target_tool_name,
+                arguments=target_arguments,
+            )
+            return self._tool_output_to_mcp_result(result)
 
         result = self.orchestrator.call_session_tool(session_id=session_id, tool_name=name, arguments=arguments)
         return self._tool_output_to_mcp_result(result)
@@ -420,11 +495,28 @@ class McpHttpHandler:
                 and current_request.status.name == "awaiting_context"
                 and profile.current_context_request_id == context_request_id
             ):
+                logger.info(
+                    "MCP context_request_id accepted as-is: session_id=%s context_request_id=%s",
+                    session_id,
+                    context_request_id,
+                )
                 return context_request_id
             if current_request is not None and current_request.status.name == "awaiting_context":
+                logger.warning(
+                    "MCP context_request_id remapped to current session request: session_id=%s provided_context_request_id=%s resolved_context_request_id=%s",
+                    session_id,
+                    context_request_id,
+                    profile.current_context_request_id,
+                )
                 return profile.current_context_request_id
 
         _, request, _ = self.orchestrator.start_context_request(session_id)
+        logger.warning(
+            "MCP context_request_id fallback created new request: session_id=%s provided_context_request_id=%s new_context_request_id=%s",
+            session_id,
+            context_request_id,
+            request.id,
+        )
         return request.id
 
     def _session_exists(self, session_id: str) -> bool:

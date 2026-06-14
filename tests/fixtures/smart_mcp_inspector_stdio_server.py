@@ -96,7 +96,7 @@ class SmartMcpInspectorHarness:
         return {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {
-                "tools": {"listChanged": False},
+                "tools": {"listChanged": True},
                 "resources": {},
                 "prompts": {},
             },

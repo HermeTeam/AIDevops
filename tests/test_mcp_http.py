@@ -14,6 +14,17 @@ from smart_mcp_control_plane.domain.models import (
 )
 
 
+SESSION_CONTROL_TOOL_NAMES = [
+    "getMoreContext",
+    "capsule.list_tools",
+    "capsulelist_tools",
+    "capsule_list_tools",
+    "capsule__list_tool",
+    "capsule.call_tool",
+    "capsulecall_tool",
+]
+
+
 def _rpc_request(method: str, params: dict | None = None, request_id: int | None = 1) -> dict[str, object]:
     payload: dict[str, object] = {"jsonrpc": "2.0", "method": method}
     if params is not None:
@@ -28,6 +39,7 @@ def _initialize_session(client) -> str:
     assert response.status_code == 200
     session_id = response.headers["Mcp-Session-Id"]
     assert response.json()["result"]["capabilities"]["completions"] == {}
+    assert response.json()["result"]["capabilities"]["tools"]["listChanged"] is True
 
     initialized = client.post(
         "/mcp",
@@ -46,7 +58,7 @@ def _start_context(client, session_id: str) -> str:
     )
     assert response.status_code == 200
     tools = response.json()["result"]["tools"]
-    assert [tool["name"] for tool in tools] == ["getMoreContext"]
+    assert [tool["name"] for tool in tools] == SESSION_CONTROL_TOOL_NAMES
     return client.app.state.app_state.service.store.session_profiles[session_id].current_context_request_id
 
 
@@ -116,6 +128,7 @@ def test_http_mcp_flow_creates_capsule_and_calls_tool(static_client):
     )
     assert complete.status_code == 200
     assert complete.json()["result"]["structuredContent"]["status"] == "ok"
+    assert complete.json()["result"]["structuredContent"]["data"]["artifactId"]
 
     tools_after = static_client.post(
         "/mcp",
@@ -135,6 +148,201 @@ def test_http_mcp_flow_creates_capsule_and_calls_tool(static_client):
     structured = call_result.json()["result"]["structuredContent"]
     assert structured["status"] == "ok"
     assert structured["policy_decision"] == "allowed"
+    assert structured["summary"] != "Architecture summary unavailable."
+
+
+def test_http_bridge_tools_allow_static_registry_clients(static_client):
+    session_id = _initialize_session(static_client)
+    context_request_id = _start_context(static_client, session_id)
+
+    complete = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request(
+            "tools/call",
+            {
+                "name": "getMoreContext",
+                "arguments": {
+                    "context_request_id": context_request_id,
+                    "task_description": "Plan a FastAPI SaaS app on AWS under 300 USD per month.",
+                },
+            },
+        ),
+    )
+    assert complete.status_code == 200
+
+    bridge_list = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request("tools/call", {"name": "capsule.list_tools", "arguments": {}}),
+    )
+    assert bridge_list.status_code == 200
+    bridge_payload = bridge_list.json()["result"]["structuredContent"]
+    assert bridge_payload["status"] == "ok"
+    assert bridge_payload["data"]["state"] == "capsule_ready"
+    listed_names = [tool["name"] for tool in bridge_payload["data"]["tools"]]
+    assert "planning.generate_architecture" in listed_names
+    assert "aws.apply_terraform" not in listed_names
+
+    bridge_call = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request(
+            "tools/call",
+            {
+                "name": "capsule.call_tool",
+                "arguments": {"tool_name": "planning.generate_architecture", "arguments": {}},
+            },
+        ),
+    )
+    assert bridge_call.status_code == 200
+    structured = bridge_call.json()["result"]["structuredContent"]
+    assert structured["status"] == "ok"
+    assert structured["policy_decision"] == "allowed"
+    assert structured["summary"] != "Architecture summary unavailable."
+
+
+def test_http_bridge_list_reports_pending_state_before_capsule(static_client):
+    session_id = _initialize_session(static_client)
+    _start_context(static_client, session_id)
+
+    response = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request("tools/call", {"name": "capsule.list_tools", "arguments": {}}),
+    )
+
+    assert response.status_code == 200
+    structured = response.json()["result"]["structuredContent"]
+    assert structured["status"] == "ok"
+    assert structured["data"]["state"] == "awaiting_context"
+    assert structured["data"]["hasActiveCapsule"] is False
+    assert structured["data"]["nextTool"] == "getMoreContext"
+    assert structured["data"]["nextArguments"]["context_request_id"]
+    assert structured["data"]["tools"] == []
+
+
+def test_http_bridge_call_requires_capsule(static_client):
+    session_id = _initialize_session(static_client)
+    _start_context(static_client, session_id)
+
+    response = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request(
+            "tools/call",
+            {
+                "name": "capsule.call_tool",
+                "arguments": {"tool_name": "planning.generate_architecture", "arguments": {}},
+            },
+        ),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["error"]["message"] == "Call getMoreContext first."
+
+
+def test_http_alias_names_work_for_bridge_tools(static_client):
+    session_id = _initialize_session(static_client)
+    context_request_id = _start_context(static_client, session_id)
+
+    bridge_list = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request("tools/call", {"name": "capsulelist_tools", "arguments": {}}),
+    )
+
+    assert bridge_list.status_code == 200
+    pending = bridge_list.json()["result"]["structuredContent"]
+    assert pending["data"]["nextTool"] == "getMoreContext"
+    assert pending["data"]["nextArguments"]["context_request_id"] == context_request_id
+
+    complete = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request(
+            "tools/call",
+            {
+                "name": "getMoreContext",
+                "arguments": {
+                    "context_request_id": context_request_id,
+                    "task_description": "Plan a FastAPI SaaS app on AWS under 300 USD per month.",
+                },
+            },
+        ),
+    )
+    assert complete.status_code == 200
+
+    bridge_call = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request(
+            "tools/call",
+            {
+                "name": "capsulecall_tool",
+                "arguments": {"tool_name": "cost.estimate_monthly", "arguments": {}},
+            },
+        ),
+    )
+
+    assert bridge_call.status_code == 200
+    structured = bridge_call.json()["result"]["structuredContent"]
+    assert structured["status"] == "ok"
+    assert structured["summary"] == "Generated monthly cost estimate."
+
+
+def test_http_additional_legacy_list_aliases_work(static_client):
+    session_id = _initialize_session(static_client)
+    context_request_id = _start_context(static_client, session_id)
+
+    for alias in ["capsule_list_tools", "capsule__list_tool"]:
+        response = static_client.post(
+            "/mcp",
+            headers={"Mcp-Session-Id": session_id},
+            json=_rpc_request("tools/call", {"name": alias, "arguments": {}}),
+        )
+
+        assert response.status_code == 200
+        pending = response.json()["result"]["structuredContent"]
+        assert pending["data"]["nextTool"] == "getMoreContext"
+        assert pending["data"]["nextArguments"]["context_request_id"] == context_request_id
+
+
+def test_http_get_more_context_generates_artifacts_for_cost_and_security(static_client):
+    session_id = _initialize_session(static_client)
+    context_request_id = _start_context(static_client, session_id)
+
+    complete = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request(
+            "tools/call",
+            {
+                "name": "getMoreContext",
+                "arguments": {
+                    "context_request_id": context_request_id,
+                    "task_description": "Plan a FastAPI SaaS app with a public endpoint under 300 USD per month.",
+                },
+            },
+        ),
+    )
+    assert complete.status_code == 200
+
+    cost = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request("tools/call", {"name": "cost.estimate_monthly", "arguments": {}}),
+    )
+    assert cost.status_code == 200
+    assert cost.json()["result"]["structuredContent"]["summary"] == "Generated monthly cost estimate."
+
+    security = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request("tools/call", {"name": "security.review_plan", "arguments": {}}),
+    )
+    assert security.status_code == 200
+    assert security.json()["result"]["structuredContent"]["summary"].startswith("Produced ")
 
 
 def test_completion_for_get_more_context_returns_current_request_id(static_client):

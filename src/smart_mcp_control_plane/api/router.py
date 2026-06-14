@@ -41,6 +41,7 @@ from smart_mcp_control_plane.domain.conversation import (
 from smart_mcp_control_plane.domain.models import McpServerConnectionState
 from smart_mcp_control_plane.services.bootstrap import AppState
 from smart_mcp_control_plane.services.errors import ServiceError, bad_request, not_found
+from smart_mcp_control_plane.services.tool_context_orchestrator import CAPSULE_CALL_TOOL, CAPSULE_LIST_TOOLS_TOOL, normalize_session_tool_name
 
 
 def create_router(app_state: AppState) -> APIRouter:
@@ -168,7 +169,8 @@ def create_router(app_state: AppState) -> APIRouter:
     @router.post("/mcp/sessions/{session_id}/tools/call", response_model=SessionToolCallResponse, tags=["mcp"])
     async def call_session_tool(session_id: str, payload: ToolCallRequest) -> SessionToolCallResponse:
         try:
-            if payload.tool_name == "getMoreContext":
+            normalized_tool_name = normalize_session_tool_name(payload.tool_name)
+            if normalized_tool_name == "getMoreContext":
                 context_request_id = payload.arguments.get("context_request_id")
                 task_description = payload.arguments.get("task_description")
                 if not isinstance(context_request_id, str) or not isinstance(task_description, str):
@@ -189,9 +191,41 @@ def create_router(app_state: AppState) -> APIRouter:
                     capsule_id=request.capsule_id,
                     llm_usage=usage,
                 )
+            if normalized_tool_name == CAPSULE_LIST_TOOLS_TOOL["name"]:
+                result = tool_context_orchestrator.describe_session_capsule_tools(session_id=session_id)
+                profile = service.store.session_profiles.get(session_id)
+                return SessionToolCallResponse(
+                    result=result,
+                    state=profile.status.value if profile else "empty",
+                    context_request_id=profile.current_context_request_id if profile else None,
+                    capsule_id=profile.current_capsule_id if profile else None,
+                    llm_usage=None,
+                )
+            if normalized_tool_name == CAPSULE_CALL_TOOL["name"]:
+                target_tool_name = payload.arguments.get("tool_name")
+                target_arguments = payload.arguments.get("arguments", {})
+                if not isinstance(target_tool_name, str) or not isinstance(target_arguments, dict):
+                    raise ServiceError(
+                        "invalid_tool_arguments",
+                        "capsule.call_tool requires tool_name string and arguments object fields.",
+                        400,
+                    )
+                result = tool_context_orchestrator.call_session_tool(
+                    session_id=session_id,
+                    tool_name=target_tool_name,
+                    arguments=target_arguments,
+                )
+                profile = service.store.session_profiles[session_id]
+                return SessionToolCallResponse(
+                    result=result,
+                    state=profile.status.value,
+                    context_request_id=profile.current_context_request_id,
+                    capsule_id=profile.current_capsule_id,
+                    llm_usage=None,
+                )
             result = tool_context_orchestrator.call_session_tool(
                 session_id=session_id,
-                tool_name=payload.tool_name,
+                tool_name=normalized_tool_name,
                 arguments=payload.arguments,
             )
             profile = service.store.session_profiles[session_id]
