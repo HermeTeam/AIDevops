@@ -12,6 +12,17 @@ from smart_mcp_control_plane.services.errors import bad_request
 from smart_mcp_control_plane.services.llm_client import LLMToolContextResponse, LLMToolContextResult, LLMUsage
 
 
+SESSION_CONTROL_TOOL_NAMES = [
+    "getMoreContext",
+    "capsule.list_tools",
+    "capsulelist_tools",
+    "capsule_list_tools",
+    "capsule__list_tool",
+    "capsule.call_tool",
+    "capsulecall_tool",
+]
+
+
 class FakeLLMClient:
     provider = "fake"
     model = "fake-tool-context"
@@ -25,6 +36,7 @@ class FakeLLMClient:
                 "planning.generate_architecture",
                 "iac.generate_terraform",
                 "cost.estimate_monthly",
+                "security.review_plan",
                 "aws.apply_terraform",
             ],
             confidence=0.91,
@@ -61,7 +73,7 @@ def test_session_tools_list_returns_get_more_context(llm_client):
     assert payload["state"] == "awaiting_context"
     assert payload["context_request_id"]
     assert payload["clarification_prompt"]
-    assert [tool["name"] for tool in payload["tools"]] == ["getMoreContext"]
+    assert [tool["name"] for tool in payload["tools"]] == SESSION_CONTROL_TOOL_NAMES
 
 
 def test_get_more_context_creates_capsule_and_records_llm_interaction(llm_client):
@@ -82,17 +94,23 @@ def test_get_more_context_creates_capsule_and_records_llm_interaction(llm_client
     assert payload["state"] == "capsule_ready"
     assert payload["capsule_id"]
     assert payload["llm_usage"] == {"input_tokens": 11, "output_tokens": 22, "total_tokens": 33}
+    assert payload["result"]["data"]["artifactId"]
 
     app_state = llm_client.app.state.app_state
     assert len(app_state.service.store.llm_interactions) == 1
+    assert len(app_state.service.store.artifacts) == 1
     interaction = next(iter(app_state.service.store.llm_interactions.values()))
     assert interaction.status == "ok"
     assert interaction.total_tokens == 33
+    artifact = next(iter(app_state.service.store.artifacts.values()))
+    assert artifact.capsule_id == payload["capsule_id"]
 
     capsule = app_state.service.store.capsules[payload["capsule_id"]]
     selected_names = [app_state.service.store.tool_registry[tool_id].name for tool_id in capsule.selected_tool_ids]
     hidden_names = [hidden.name for hidden in capsule.hidden_tools]
     assert "planning.generate_architecture" in selected_names
+    assert "cost.estimate_monthly" in selected_names
+    assert "security.review_plan" in selected_names
     assert "aws.apply_terraform" not in selected_names
     assert "aws.apply_terraform" in hidden_names
 
@@ -137,6 +155,7 @@ def test_session_tool_call_proxies_through_active_capsule(llm_client):
     assert payload["capsule_id"]
     assert payload["result"]["status"] == "ok"
     assert payload["result"]["policy_decision"] == "allowed"
+    assert payload["result"]["summary"] != "Architecture summary unavailable."
 
 
 def test_new_list_after_success_resets_to_context_collection_mode(llm_client):
@@ -156,7 +175,136 @@ def test_new_list_after_success_resets_to_context_collection_mode(llm_client):
     payload = reset.json()
     assert payload["state"] == "awaiting_context"
     assert payload["context_request_id"] != start["context_request_id"]
-    assert [tool["name"] for tool in payload["tools"]] == ["getMoreContext"]
+    assert [tool["name"] for tool in payload["tools"]] == SESSION_CONTROL_TOOL_NAMES
+
+
+def test_session_bridge_list_tools_returns_capsule_tools(llm_client):
+    start = llm_client.get("/mcp/sessions/session-bridge/tools/list").json()
+    llm_client.post(
+        "/mcp/sessions/session-bridge/tools/call",
+        json={
+            "tool_name": "getMoreContext",
+            "arguments": {"context_request_id": start["context_request_id"], "task_description": "Plan a SaaS app."},
+        },
+    )
+
+    response = llm_client.post(
+        "/mcp/sessions/session-bridge/tools/call",
+        json={"tool_name": "capsule.list_tools", "arguments": {}},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["result"]["status"] == "ok"
+    assert payload["result"]["data"]["state"] == "capsule_ready"
+    assert payload["result"]["data"]["hasActiveCapsule"] is True
+    tool_names = [tool["name"] for tool in payload["result"]["data"]["tools"]]
+    assert "planning.generate_architecture" in tool_names
+
+
+def test_session_bridge_call_tool_proxies_to_active_capsule(llm_client):
+    start = llm_client.get("/mcp/sessions/session-bridge-call/tools/list").json()
+    llm_client.post(
+        "/mcp/sessions/session-bridge-call/tools/call",
+        json={
+            "tool_name": "getMoreContext",
+            "arguments": {"context_request_id": start["context_request_id"], "task_description": "Plan a SaaS app."},
+        },
+    )
+
+    response = llm_client.post(
+        "/mcp/sessions/session-bridge-call/tools/call",
+        json={
+            "tool_name": "capsule.call_tool",
+            "arguments": {"tool_name": "cost.estimate_monthly", "arguments": {}},
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["result"]["status"] == "ok"
+    assert response.json()["result"]["policy_decision"] == "allowed"
+    assert response.json()["result"]["summary"] == "Generated monthly cost estimate."
+
+
+def test_session_security_tool_uses_generated_artifact(llm_client):
+    start = llm_client.get("/mcp/sessions/session-security/tools/list").json()
+    llm_client.post(
+        "/mcp/sessions/session-security/tools/call",
+        json={
+            "tool_name": "getMoreContext",
+            "arguments": {"context_request_id": start["context_request_id"], "task_description": "Plan a SaaS app with a public endpoint."},
+        },
+    )
+
+    response = llm_client.post(
+        "/mcp/sessions/session-security/tools/call",
+        json={"tool_name": "security.review_plan", "arguments": {}},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["result"]["status"] == "ok"
+    assert response.json()["result"]["summary"].startswith("Produced ")
+
+
+def test_session_bridge_list_tools_pending_response_is_explicit(llm_client):
+    start = llm_client.get("/mcp/sessions/session-pending/tools/list").json()
+
+    response = llm_client.post(
+        "/mcp/sessions/session-pending/tools/call",
+        json={"tool_name": "capsule.list_tools", "arguments": {}},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()["result"]
+    assert payload["data"]["hasActiveCapsule"] is False
+    assert payload["data"]["nextTool"] == "getMoreContext"
+    assert payload["data"]["nextArguments"]["context_request_id"] == start["context_request_id"]
+
+
+def test_session_alias_names_work_for_bridge_tools(llm_client):
+    start = llm_client.get("/mcp/sessions/session-alias/tools/list").json()
+
+    pending = llm_client.post(
+        "/mcp/sessions/session-alias/tools/call",
+        json={"tool_name": "capsulelist_tools", "arguments": {}},
+    )
+
+    assert pending.status_code == 200
+    assert pending.json()["result"]["data"]["nextArguments"]["context_request_id"] == start["context_request_id"]
+
+    llm_client.post(
+        "/mcp/sessions/session-alias/tools/call",
+        json={
+            "tool_name": "getMoreContext",
+            "arguments": {"context_request_id": start["context_request_id"], "task_description": "Plan a SaaS app."},
+        },
+    )
+
+    response = llm_client.post(
+        "/mcp/sessions/session-alias/tools/call",
+        json={
+            "tool_name": "capsulecall_tool",
+            "arguments": {"tool_name": "cost.estimate_monthly", "arguments": {}},
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["result"]["summary"] == "Generated monthly cost estimate."
+
+
+def test_session_additional_legacy_list_aliases_work(llm_client):
+    start = llm_client.get("/mcp/sessions/session-alias-extra/tools/list").json()
+
+    for alias in ["capsule_list_tools", "capsule__list_tool"]:
+        response = llm_client.post(
+            "/mcp/sessions/session-alias-extra/tools/call",
+            json={"tool_name": alias, "arguments": {}},
+        )
+
+        assert response.status_code == 200
+        payload = response.json()["result"]
+        assert payload["data"]["nextTool"] == "getMoreContext"
+        assert payload["data"]["nextArguments"]["context_request_id"] == start["context_request_id"]
 
 
 def test_new_session_list_resets_context_and_stales_previous_request(llm_client):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from typing import Any
@@ -26,6 +27,8 @@ from smart_mcp_control_plane.services.intent_classifier import IntentClassifier
 from smart_mcp_control_plane.services.router import SmartToolRouter
 from smart_mcp_control_plane.services.server_manager import ServerManager
 from smart_mcp_control_plane.services.store import InMemoryStore
+
+logger = logging.getLogger(__name__)
 
 
 class ControlPlaneService:
@@ -106,7 +109,15 @@ class ControlPlaneService:
             selected_tools=selected_tools,
             hidden_tools=hidden_tools,
         )
-        artifact = self.artifact_generator.generate(workspace_id=workspace.id, capsule=capsule, prompt=prompt)
+        artifact = self.generate_artifact_for_capsule(capsule=capsule, prompt=prompt)
+        return capsule, artifact
+
+    def generate_artifact_for_capsule(self, *, capsule: ToolCapsule, prompt: str) -> ArtifactBundle:
+        artifact = self.artifact_generator.generate(
+            workspace_id=self.store.workspaces[self.default_workspace_id].id,
+            capsule=capsule,
+            prompt=prompt,
+        )
         self.store.artifacts[artifact.id] = artifact
         self._audit(
             AuditEventType.artifact_created,
@@ -115,7 +126,7 @@ class ControlPlaneService:
             artifact_id=artifact.id,
             data={"workloadType": artifact.workload_type, "validationStatus": artifact.validation_result["status"]},
         )
-        return capsule, artifact
+        return artifact
 
     def list_tools(self, capsule_id: str) -> list[Tool]:
         capsule = self._require_capsule(capsule_id)
@@ -296,6 +307,14 @@ class ControlPlaneService:
 
         if tool.name == "planning.generate_architecture":
             summary = artifact.adr_summary if artifact else "Architecture summary unavailable."
+            logger.info(
+                "Executing planning.generate_architecture: capsule_id=%s artifact_found=%s workload_type=%s risk_mode=%s summary_source=%s",
+                capsule.id,
+                artifact is not None,
+                capsule.intent.workload_type,
+                capsule.intent.risk_mode.value,
+                "artifact" if artifact is not None else "placeholder_unavailable",
+            )
             return ToolOutput(
                 status="ok",
                 summary=summary,

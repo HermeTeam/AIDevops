@@ -356,16 +356,26 @@ OpenCode can use the current MCP HTTP transport now that SmartMCP supports `GET 
 
 ### MCP session flow
 
+SmartMCP now supports two client modes:
+
+- **Mode A: dynamic MCP tool lists** — the client re-runs `tools/list` after `getMoreContext` and invokes the newly exposed capsule tools directly.
+- **Mode B: static client registry fallback** — the client keeps a static registry and continues via `capsule.list_tools` and `capsule.call_tool`.
+
+Canonical bridge tool names are `capsule.list_tools` and `capsule.call_tool`.
+For compatibility with older client wrappers, SmartMCP also accepts the aliases `capsulelist_tools` and `capsulecall_tool` on incoming `tools/call` requests.
+
 1. Optionally open `GET /mcp` first to establish the SSE stream.
 2. `POST /mcp` with `initialize`
 3. Read `Mcp-Session-Id` from the response headers
 4. `POST /mcp` with `notifications/initialized` and the same `Mcp-Session-Id`
-5. `POST /mcp` with `tools/list` to receive `getMoreContext`
+5. `POST /mcp` with `tools/list` to receive the session-control tools: `getMoreContext`, `capsule.list_tools`, `capsule.call_tool`
 6. Optionally call `completion/complete` for `getMoreContext.context_request_id`
 7. `POST /mcp` with `tools/call` for `getMoreContext`
-8. `POST /mcp` with `tools/list` again to receive the selected tool set
-9. `POST /mcp` with `tools/call` for the actual tool you want to execute
-10. `DELETE /mcp` with the same `Mcp-Session-Id` to terminate the session
+   - this creates both a Tool Capsule and its plan-only artifact bundle, so `planning.generate_architecture`, `cost.estimate_monthly`, and `security.review_plan` can execute immediately if selected.
+8. In **Mode A**, `POST /mcp` with `tools/list` again to receive the selected capsule tool set
+9. In **Mode A**, `POST /mcp` with `tools/call` for the actual tool you want to execute
+10. In **Mode B**, skip the second `tools/list` and instead call `capsule.list_tools`, then `capsule.call_tool`
+11. `DELETE /mcp` with the same `Mcp-Session-Id` to terminate the session
 
 If the backend was restarted and a remote MCP client retries `getMoreContext` using an old session ID, SmartMCP performs best-effort recovery for that session and creates a fresh context request automatically.
 
@@ -419,6 +429,14 @@ curl -X POST "http://127.0.0.1:62776/mcp" \
   }'
 ```
 
+If `capsule.list_tools` is called before `getMoreContext`, the response stays `status: ok` but explicitly reports:
+
+- `hasActiveCapsule: false`
+- `nextTool: "getMoreContext"`
+- `nextArguments.context_request_id`
+
+This allows a static-registry client to continue without guessing the next step.
+
 Terminate the session:
 
 ```bash
@@ -446,7 +464,7 @@ SESSION_ID=$(echo "$INIT_RESPONSE" | grep -i "mcp-session-id" | tr -d '\r' | awk
 curl -s -X POST "$MCP_URL" -H "Content-Type: application/json" -H "Mcp-Session-Id: $SESSION_ID" \
   -d '{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}'
 
-# 3. List tools (returns getMoreContext)
+# 3. List tools (returns getMoreContext plus the capsule bridge tools)
 curl -s -X POST "$MCP_URL" -H "Content-Type: application/json" -H "Mcp-Session-Id: $SESSION_ID" \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
 
@@ -470,7 +488,7 @@ curl -s -X POST "$MCP_URL" -H "Content-Type: application/json" -H "Mcp-Session-I
     }
   }"
 
-# 6. List tools again (now returns the filtered Tool Capsule: planning.generate_architecture, cost.estimate_monthly, security.review_plan, iac.generate_terraform)
+# 6. List tools again in Mode A (now returns the filtered Tool Capsule: planning.generate_architecture, cost.estimate_monthly, security.review_plan, iac.generate_terraform)
 curl -s -X POST "$MCP_URL" -H "Content-Type: application/json" -H "Mcp-Session-Id: $SESSION_ID" \
   -d '{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{}}'
 
@@ -483,8 +501,9 @@ curl -s -X DELETE "$MCP_URL" -H "Mcp-Session-Id: $SESSION_ID"
 ```
 
 **Expected Outcome:**
-- Step 5 returns a structured response with `policy_decision: "allowed"`, listing the selected safe tools and hiding dangerous ones (`aws.apply_terraform`, `aws.delete_resource`) due to the `plan_only` policy.
-- Step 7 successfully executes the architecture generation and logs an audit event.
+- Step 3 returns the session-control tools `getMoreContext`, `capsule.list_tools`, and `capsule.call_tool`.
+- Step 5 returns a structured response with `policy_decision: "allowed"`, an `artifactId`, the selected safe tools, and the hidden dangerous ones (`aws.apply_terraform`, `aws.delete_resource`) due to the `plan_only` policy.
+- Step 7 successfully executes the architecture generation from the generated artifact bundle and logs an audit event.
 - Step 8 returns `200 OK`, and any subsequent request with the same `SESSION_ID` returns `404 Not Found`.
 
 ### MCP client smoke test (KiloCode / `smartmcp-http`)
@@ -520,9 +539,26 @@ Smoke procedure:
 4. Verify that the tool response contains:
    - `status: ok`
    - `policy_decision: allowed`
+   - `artifactId`
    - `selectedToolNames` including `planning.generate_architecture`, `cost.estimate_monthly`, `security.review_plan`, `iac.generate_terraform`
    - `hiddenToolNames` including `aws.apply_terraform` and `aws.delete_resource`
-5. Continue with the returned tool set from the same remote MCP server.
+5. Choose the client flow that matches your MCP client:
+   - **Mode A: dynamic tool lists** — call `tools/list` again and invoke the returned capsule tools directly.
+   - **Mode B: static client registry** — call `capsule.list_tools`, inspect the returned tool names, then invoke the desired tool through `capsule.call_tool`.
+
+In Mode B, if you accidentally call `capsule.list_tools` too early, use the returned `nextTool` and `nextArguments` fields directly.
+
+Example fallback payload for Mode B:
+
+```json
+{
+  "name": "capsule.call_tool",
+  "arguments": {
+    "tool_name": "planning.generate_architecture",
+    "arguments": {}
+  }
+}
+```
 
 Observed result in this repository after the transport fixes:
 - `smartmcp-http_getMoreContext` succeeds as a real MCP tool call;

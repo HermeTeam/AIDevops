@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+import re
 from typing import Any
 
 from smart_mcp_control_plane.domain.models import (
@@ -22,6 +24,8 @@ from smart_mcp_control_plane.services.control_plane import ControlPlaneService
 from smart_mcp_control_plane.services.errors import ServiceError, bad_request, forbidden, not_found
 from smart_mcp_control_plane.services.llm_client import LLMClient, LLMToolContextResponse, llm_unavailable
 from smart_mcp_control_plane.services.store import InMemoryStore
+
+logger = logging.getLogger(__name__)
 
 
 GET_MORE_CONTEXT_TOOL = {
@@ -46,6 +50,93 @@ GET_MORE_CONTEXT_TOOL = {
     "category": "session_control",
 }
 
+CAPSULE_LIST_TOOLS_TOOL = {
+    "name": "capsule.list_tools",
+    "description": "List the tools available in the current session Tool Capsule. If no capsule is active yet, returns the current session context state.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": False,
+    },
+    "outputSchema": {"type": "object"},
+    "provider": "smartmcp",
+    "category": "session_control",
+}
+
+CAPSULE_CALL_TOOL = {
+    "name": "capsule.call_tool",
+    "description": "Call a tool from the current session Tool Capsule for clients that do not refresh their MCP tool registry dynamically.",
+    "inputSchema": {
+        "type": "object",
+        "required": ["tool_name"],
+        "properties": {
+            "tool_name": {
+                "type": "string",
+                "description": "The name of the concrete tool selected into the current Tool Capsule.",
+            },
+            "arguments": {
+                "type": "object",
+                "description": "Arguments to pass to the selected tool.",
+                "default": {},
+            },
+        },
+        "additionalProperties": False,
+    },
+    "outputSchema": {"type": "object"},
+    "provider": "smartmcp",
+    "category": "session_control",
+}
+
+
+def _alias_tool(tool: dict[str, Any], alias_name: str) -> dict[str, Any]:
+    return {
+        **tool,
+        "name": alias_name,
+        "description": f"Compatibility alias for `{tool['name']}`. {tool['description']}",
+    }
+
+
+CAPSULE_LIST_TOOLS_ALIASES = [
+    _alias_tool(CAPSULE_LIST_TOOLS_TOOL, "capsulelist_tools"),
+    _alias_tool(CAPSULE_LIST_TOOLS_TOOL, "capsule_list_tools"),
+    _alias_tool(CAPSULE_LIST_TOOLS_TOOL, "capsule__list_tool"),
+]
+
+CAPSULE_CALL_TOOL_ALIASES = [
+    _alias_tool(CAPSULE_CALL_TOOL, "capsulecall_tool"),
+]
+
+SESSION_CONTROL_TOOLS = [
+    GET_MORE_CONTEXT_TOOL,
+    CAPSULE_LIST_TOOLS_TOOL,
+    *CAPSULE_LIST_TOOLS_ALIASES,
+    CAPSULE_CALL_TOOL,
+    *CAPSULE_CALL_TOOL_ALIASES,
+]
+SESSION_TOOL_ALIASES = {
+    "capsulelist_tools": CAPSULE_LIST_TOOLS_TOOL["name"],
+    "capsule_list_tools": CAPSULE_LIST_TOOLS_TOOL["name"],
+    "capsule_list_tool": CAPSULE_LIST_TOOLS_TOOL["name"],
+    "capsule__list_tools": CAPSULE_LIST_TOOLS_TOOL["name"],
+    "capsule__list_tool": CAPSULE_LIST_TOOLS_TOOL["name"],
+    "capsulecall_tool": CAPSULE_CALL_TOOL["name"],
+    "capsule_call_tool": CAPSULE_CALL_TOOL["name"],
+    "capsule__call_tool": CAPSULE_CALL_TOOL["name"],
+}
+
+
+def normalize_session_tool_name(name: str) -> str:
+    alias = SESSION_TOOL_ALIASES.get(name)
+    if alias is not None:
+        return alias
+
+    compact = re.sub(r"[^a-z0-9]", "", name.lower())
+    if compact in {"capsulelisttool", "capsulelisttools"}:
+        return CAPSULE_LIST_TOOLS_TOOL["name"]
+    if compact in {"capsulecalltool", "capsulecalltools"}:
+        return CAPSULE_CALL_TOOL["name"]
+    return name
+
 
 class ToolContextOrchestrator:
     def __init__(self, *, store: InMemoryStore, control_plane: ControlPlaneService, llm_client: LLMClient) -> None:
@@ -59,6 +150,12 @@ class ToolContextOrchestrator:
             previous = self.store.tool_context_requests.get(profile.current_context_request_id)
             if previous and previous.status != ToolContextRequestStatus.consumed:
                 previous.status = ToolContextRequestStatus.stale
+                logger.info(
+                    "Marked previous context request as stale: session_id=%s previous_context_request_id=%s previous_status=%s",
+                    session_id,
+                    previous.id,
+                    previous.status.value,
+                )
 
         request = ToolContextRequest(
             session_id=session_id,
@@ -81,7 +178,13 @@ class ToolContextOrchestrator:
             summary="Started session tool context request.",
             data={"sessionId": session_id, "contextRequestId": request.id},
         )
-        return profile, request, [GET_MORE_CONTEXT_TOOL]
+        logger.info(
+            "Started context request: session_id=%s context_request_id=%s state=%s",
+            session_id,
+            request.id,
+            profile.status.value,
+        )
+        return profile, request, list(SESSION_CONTROL_TOOLS)
 
     async def complete_context_request(
         self,
@@ -162,6 +265,7 @@ class ToolContextOrchestrator:
             update_reason="llm_context_refresh",
             source=ToolCapsuleSource.llm_assisted,
         )
+        artifact = self.control_plane.generate_artifact_for_capsule(capsule=capsule, prompt=task_description)
 
         request.status = ToolContextRequestStatus.consumed
         request.capsule_id = capsule.id
@@ -195,6 +299,7 @@ class ToolContextOrchestrator:
             summary="Created session Tool Capsule from enriched context.",
             data={
                 "capsuleId": capsule.id,
+                "artifactId": artifact.id,
                 "selectedToolNames": [tool.name for tool in selected_tools],
                 "hiddenToolNames": [hidden.name for hidden in hidden_tools],
                 "confidence": response.result.confidence,
@@ -204,6 +309,18 @@ class ToolContextOrchestrator:
             warnings=[] if selected_tools else ["No tools were selected after policy filtering."],
             policy_decision=PolicyDecisionType.allowed,
             audit_event_id=audit_event.id,
+        )
+        logger.info(
+            "Completed context request: session_id=%s context_request_id=%s capsule_id=%s intent=%s workload_type=%s cloud_provider=%s confidence=%.3f selected_tools=%s hidden_tools=%s",
+            session_id,
+            context_request_id,
+            capsule.id,
+            intent.intent,
+            intent.workload_type,
+            intent.cloud_provider,
+            response.result.confidence,
+            [tool.name for tool in selected_tools],
+            [hidden.name for hidden in hidden_tools],
         )
         return output, profile, request, usage
 
@@ -216,11 +333,76 @@ class ToolContextOrchestrator:
             raise bad_request("tool_context_required", "Context request has not produced a Tool Capsule.")
         return profile, request, self.control_plane.list_tools(request.capsule_id)
 
+    def describe_session_capsule_tools(self, *, session_id: str) -> ToolOutput:
+        profile = self.store.session_profiles.get(session_id)
+        state = profile.status.value if profile is not None else SessionToolContextStatus.empty.value
+        context_request_id = profile.current_context_request_id if profile is not None else None
+        capsule_id = profile.current_capsule_id if profile is not None else None
+        clarification_prompt = None
+        hidden_tools: list[dict[str, Any]] = []
+        tools: list[dict[str, Any]] = []
+
+        if profile is not None and context_request_id:
+            request = self.store.tool_context_requests.get(context_request_id)
+            if request is not None and request.status == ToolContextRequestStatus.awaiting_context:
+                clarification_prompt = request.clarification_prompt
+
+        if profile is not None and capsule_id:
+            capsule = self.control_plane.get_capsule(capsule_id)
+            tools = [self._tool_payload(tool) for tool in self.control_plane.list_tools(capsule_id)]
+            hidden_tools = [hidden.model_dump(mode="json") for hidden in capsule.hidden_tools]
+
+        has_capsule = capsule_id is not None
+        summary = "Listed current Tool Capsule tools." if has_capsule else "No active Tool Capsule yet. Call getMoreContext first."
+        audit_event = self.control_plane.record_audit(
+            AuditEventType.tool_called,
+            summary="Listed current session Tool Capsule tools through MCP bridge.",
+            data={
+                "sessionId": session_id,
+                "contextRequestId": context_request_id,
+                "capsuleId": capsule_id,
+                "toolName": "capsule.list_tools",
+            },
+            capsule_id=capsule_id,
+        )
+        return ToolOutput(
+            status="ok",
+            summary=summary,
+            data={
+                "state": state,
+                "contextRequestId": context_request_id,
+                "capsuleId": capsule_id,
+                "clarificationPrompt": clarification_prompt,
+                "hasActiveCapsule": has_capsule,
+                "nextTool": None if has_capsule else GET_MORE_CONTEXT_TOOL["name"],
+                "nextArguments": None
+                if has_capsule or context_request_id is None
+                else {"context_request_id": context_request_id, "task_description": "<describe your cloud infrastructure task>"},
+                "tools": tools,
+                "hiddenTools": hidden_tools,
+            },
+            evidence=["Session tool bridge exposes the active Tool Capsule without requiring a refreshed MCP tool registry."],
+            warnings=[] if has_capsule else ["No active Tool Capsule is available yet."],
+            policy_decision=PolicyDecisionType.allowed,
+            audit_event_id=audit_event.id,
+        )
+
     def call_session_tool(self, *, session_id: str, tool_name: str, arguments: dict[str, Any]) -> ToolOutput:
         profile = self._require_profile(session_id)
         if not profile.current_capsule_id:
             raise bad_request("tool_context_required", "Call getMoreContext before invoking concrete tools.")
         return self.control_plane.call_tool(capsule_id=profile.current_capsule_id, tool_name=tool_name, arguments=arguments)
+
+    @staticmethod
+    def _tool_payload(tool: Tool) -> dict[str, Any]:
+        return {
+            "name": tool.name,
+            "description": tool.description,
+            "inputSchema": tool.input_schema,
+            "outputSchema": tool.output_schema,
+            "provider": tool.provider,
+            "category": tool.category,
+        }
 
     def _get_or_create_profile(self, session_id: str) -> SessionProfile:
         profile = self.store.session_profiles.get(session_id)

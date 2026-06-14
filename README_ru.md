@@ -350,15 +350,25 @@ url = "http://127.0.0.1:62776/mcp"
 
 ### MCP session flow
 
+SmartMCP теперь поддерживает два режима клиента:
+
+- **Mode A: динамический список MCP tools** — клиент повторно вызывает `tools/list` после `getMoreContext` и напрямую использует появившиеся tools из Tool Capsule.
+- **Mode B: fallback для статического registry клиента** — клиент не обновляет registry динамически и продолжает работу через `capsule.list_tools` и `capsule.call_tool`.
+
+Канонические имена bridge tools: `capsule.list_tools` и `capsule.call_tool`.
+Для совместимости со старыми client wrappers SmartMCP также принимает alias-имена `capsulelist_tools` и `capsulecall_tool` во входящих `tools/call` запросах.
+
 1. `POST /mcp` с методом `initialize`
 2. Прочитать `Mcp-Session-Id` из response headers
 3. `POST /mcp` с методом `notifications/initialized` и тем же `Mcp-Session-Id`
-4. `POST /mcp` с методом `tools/list`, чтобы получить `getMoreContext`
+4. `POST /mcp` с методом `tools/list`, чтобы получить session-control tools: `getMoreContext`, `capsule.list_tools`, `capsule.call_tool`
 5. Опционально вызвать `completion/complete` для `getMoreContext.context_request_id`
 6. `POST /mcp` с методом `tools/call` для `getMoreContext`
-7. Ещё раз вызвать `POST /mcp` с методом `tools/list`, чтобы получить выбранный набор tools
-8. `POST /mcp` с методом `tools/call` для конкретного tool
-9. `DELETE /mcp` с тем же `Mcp-Session-Id`, чтобы завершить сессию
+   - этот вызов создаёт не только Tool Capsule, но и plan-only artifact bundle, поэтому `planning.generate_architecture`, `cost.estimate_monthly` и `security.review_plan` могут выполняться сразу, если они выбраны.
+7. В **Mode A** ещё раз вызвать `POST /mcp` с методом `tools/list`, чтобы получить выбранный набор tools
+8. В **Mode A** вызвать `POST /mcp` с методом `tools/call` для конкретного tool
+9. В **Mode B** пропустить второй `tools/list` и вместо этого вызвать `capsule.list_tools`, затем `capsule.call_tool`
+10. `DELETE /mcp` с тем же `Mcp-Session-Id`, чтобы завершить сессию
 
 ### Примеры JSON-RPC вызовов
 
@@ -376,7 +386,15 @@ curl -i -X POST "http://127.0.0.1:62776/mcp" \
   }'
 ```
 
-List tools:
+Если вызвать `capsule.list_tools` до `getMoreContext`, ответ останется `status: ok`, но явно вернёт:
+
+- `hasActiveCapsule: false`
+- `nextTool: "getMoreContext"`
+- `nextArguments.context_request_id`
+
+Это позволяет статическому MCP-клиенту продолжить flow без угадывания следующего шага.
+
+List tools after initialization:
 
 ```bash
 curl -X POST "http://127.0.0.1:62776/mcp" \
@@ -408,6 +426,60 @@ curl -X POST "http://127.0.0.1:62776/mcp" \
       }
     }
   }'
+```
+
+### Smoke test MCP-клиента (`smartmcp-http`)
+
+Этот smoke test проверяет реальный MCP client flow, а не только raw `curl`-протокол.
+
+Рекомендуемая конфигурация на время проверки:
+
+- выключить локальный stdio-сервер `smartmcp`;
+- оставить включённым только remote `smartmcp-http`;
+- после рестарта backend обязательно сделать reload MCP servers в клиенте.
+
+Пример минимального `.kilo/kilo.json`:
+
+```jsonc
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "mcp": {
+    "smartmcp-http": {
+      "type": "remote",
+      "url": "http://127.0.0.1:62776/mcp",
+      "enabled": true
+    }
+  }
+}
+```
+
+Порядок проверки:
+
+1. Перезапустить backend, если менялись `.env.docker` или `docker-compose.yml`.
+2. Reload MCP servers в клиенте.
+3. Вызвать `smartmcp-http_getMoreContext` с осмысленным task description.
+4. Убедиться, что ответ содержит:
+   - `status: ok`
+   - `policy_decision: allowed`
+   - `artifactId`
+   - `selectedToolNames` с `planning.generate_architecture`, `cost.estimate_monthly`, `security.review_plan`, `iac.generate_terraform`
+   - `hiddenToolNames` с `aws.apply_terraform` и `aws.delete_resource`
+5. Выбрать подходящий client flow:
+   - **Mode A: dynamic tools** — повторно вызвать `tools/list` и затем напрямую вызывать tools из Tool Capsule.
+   - **Mode B: static registry** — вызвать `capsule.list_tools`, затем выполнить нужный tool через `capsule.call_tool`.
+
+В Mode B, если `capsule.list_tools` вызван слишком рано, используйте поля `nextTool` и `nextArguments` из ответа напрямую.
+
+Пример payload для fallback-вызова в Mode B:
+
+```json
+{
+  "name": "capsule.call_tool",
+  "arguments": {
+    "tool_name": "planning.generate_architecture",
+    "arguments": {}
+  }
+}
 ```
 
 Terminate session:
