@@ -11,6 +11,7 @@ from smart_mcp_control_plane.api.schemas import (
     BillingResponse,
     CloudAccountResponse,
     ConnectAllRequest,
+    ConnectCloudAccountRequest,
     ConnectAwsAccountRequest,
     HealthResponse,
     McpServerConnectRequest,
@@ -63,6 +64,18 @@ def create_router(app_state: AppState) -> APIRouter:
     def connect_aws_account(payload: ConnectAwsAccountRequest) -> CloudAccountResponse:
         try:
             account = service.connect_aws_account(account_name=payload.account_name, external_id=payload.external_id)
+            return CloudAccountResponse(cloud_account=account)
+        except ServiceError as exc:
+            raise exc.to_http_exception() from exc
+
+    @router.post("/api/cloud-accounts/connect", response_model=CloudAccountResponse, tags=["cloud-accounts"])
+    def connect_cloud_account(payload: ConnectCloudAccountRequest) -> CloudAccountResponse:
+        try:
+            account = service.connect_cloud_account(
+                provider=payload.provider,
+                account_name=payload.account_name,
+                external_id=payload.external_id,
+            )
             return CloudAccountResponse(cloud_account=account)
         except ServiceError as exc:
             raise exc.to_http_exception() from exc

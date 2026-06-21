@@ -45,6 +45,12 @@ class HealthResponse(BaseModel):
     service: str
 
 
+class ConnectCloudAccountRequest(BaseModel):
+    provider: str = "aws"
+    account_name: str
+    external_id: str | None = None
+
+
 class ConnectAwsAccountRequest(BaseModel):
     account_name: str
     external_id: str | None = None

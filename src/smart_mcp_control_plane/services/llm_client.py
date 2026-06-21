@@ -19,7 +19,9 @@ class LLMUsage(BaseModel):
 class LLMToolContextResult(BaseModel):
     intent: str
     workload_type: str
-    cloud_provider: str = "aws"
+    cloud_provider: str = ""
+    provider_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    provider_reasoning_summary: str = ""
     risk_mode: PolicyMode = PolicyMode.plan_only
     budget_limit_monthly: int | None = None
     selected_tool_names: list[str] = Field(default_factory=list)
@@ -50,12 +52,13 @@ class LLMClient(Protocol):
         session_id: str,
         context_request_id: str,
         task_description: str,
+        available_providers: list[dict[str, object]],
         available_tools: list[Tool],
     ) -> LLMToolContextResponse:
         ...
 
 
-def build_tool_context_prompt(*, task_description: str, available_tools: list[Tool]) -> str:
+def build_tool_context_prompt(*, task_description: str, available_providers: list[dict[str, object]], available_tools: list[Tool]) -> str:
     safe_tools = [
         {
             "name": tool.name,
@@ -71,7 +74,9 @@ def build_tool_context_prompt(*, task_description: str, available_tools: list[To
     response_contract = {
         "intent": "architecture_planning | security_review | cost_estimate | cloud_inventory",
         "workload_type": "short workload type",
-        "cloud_provider": "aws",
+        "cloud_provider": "one of the available provider ids",
+        "provider_confidence": 0.9,
+        "provider_reasoning_summary": "Why this provider matches the request.",
         "risk_mode": "plan_only",
         "budget_limit_monthly": 300,
         "selected_tool_names": ["planning.generate_architecture"],
@@ -84,8 +89,10 @@ def build_tool_context_prompt(*, task_description: str, available_tools: list[To
     return (
         "You are SmartMCP Tool Capsule Planner. Return JSON only. "
         "You may suggest tools, but SmartMCP will enforce policy. Never suggest direct apply unless the user explicitly asks. "
-        "Do not include secrets, credentials, or chain-of-thought.\n\n"
+        "Do not include secrets, credentials, or chain-of-thought. "
+        "Choose cloud_provider only from the available providers list.\n\n"
         f"Task description:\n{task_description}\n\n"
+        f"Available providers:\n{json.dumps(available_providers, ensure_ascii=False)}\n\n"
         f"Available tools:\n{json.dumps(safe_tools, ensure_ascii=False)}\n\n"
         f"Required JSON schema example:\n{json.dumps(response_contract, ensure_ascii=False)}"
     )
@@ -119,14 +126,26 @@ class StaticLLMClient:
         session_id: str,
         context_request_id: str,
         task_description: str,
+        available_providers: list[dict[str, object]],
         available_tools: list[Tool],
     ) -> LLMToolContextResponse:
-        prompt = build_tool_context_prompt(task_description=task_description, available_tools=available_tools)
+        prompt = build_tool_context_prompt(
+            task_description=task_description,
+            available_providers=available_providers,
+            available_tools=available_tools,
+        )
         selected = [tool.name for tool in available_tools if tool.category in {"planning", "iac", "cost", "security"}]
+        explicit_provider = next(
+            (str(provider["provider_id"]) for provider in available_providers if str(provider["provider_id"]).replace("-", " ").lower() in task_description.lower()),
+            None,
+        )
+        default_provider = explicit_provider or (str(available_providers[0]["provider_id"]) if available_providers else "")
         result = LLMToolContextResult(
             intent="architecture_planning",
             workload_type="saas_web_app",
-            cloud_provider="aws",
+            cloud_provider=default_provider,
+            provider_confidence=0.65 if explicit_provider else 0.4,
+            provider_reasoning_summary="Static fallback selected the first matching available provider.",
             risk_mode=PolicyMode.plan_only,
             selected_tool_names=selected,
             confidence=0.5,

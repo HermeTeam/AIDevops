@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
+from smart_mcp_control_plane.config import settings
 from smart_mcp_control_plane.domain.models import (
     McpServer,
     McpServerTransport,
@@ -11,7 +13,18 @@ from smart_mcp_control_plane.domain.models import (
 
 
 ROOT = Path(__file__).resolve().parents[3]
-CATALOG_ROOT = ROOT / "allmcps"
+
+
+def get_catalog_root() -> Path:
+    configured = os.environ.get("SMART_MCP_CATALOG_PATH", settings.mcp_catalog_path)
+    configured_path = Path(configured)
+    if configured_path.exists():
+        return configured_path
+
+    local_repo_path = ROOT / "allmcps"
+    if local_repo_path.exists():
+        return local_repo_path
+    return configured_path
 
 
 def _transport_from_string(raw: str) -> McpServerTransport:
@@ -47,14 +60,15 @@ def _extract_server_config(config: dict[str, Any] | None) -> tuple[str | None, l
 def load_catalog(provider: str | None = None) -> list[McpServer]:
     """Load MCP servers from allmcps/{provider}/servers.json."""
     servers: list[McpServer] = []
+    catalog_root = get_catalog_root()
 
     providers = [provider] if provider else [
-        d.name for d in CATALOG_ROOT.iterdir()
+        d.name for d in catalog_root.iterdir()
         if d.is_dir() and not d.name.startswith(".") and (d / "servers.json").exists()
-    ]
+    ] if catalog_root.exists() else []
 
     for prov in providers:
-        path = CATALOG_ROOT / prov / "servers.json"
+        path = catalog_root / prov / "servers.json"
         if not path.exists():
             continue
         try:

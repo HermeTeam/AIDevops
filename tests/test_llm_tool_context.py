@@ -27,11 +27,13 @@ class FakeLLMClient:
     provider = "fake"
     model = "fake-tool-context"
 
-    async def classify_tool_context(self, *, session_id, context_request_id, task_description, available_tools):
+    async def classify_tool_context(self, *, session_id, context_request_id, task_description, available_providers, available_tools):
         result = LLMToolContextResult(
             intent="architecture_planning",
             workload_type="saas_web_app",
-            cloud_provider="aws",
+            cloud_provider="digital-ocean",
+            provider_confidence=0.94,
+            provider_reasoning_summary="The prompt explicitly targets DigitalOcean.",
             selected_tool_names=[
                 "planning.generate_architecture",
                 "iac.generate_terraform",
@@ -54,7 +56,7 @@ class FakeLLMClient:
 
 
 class InvalidLLMClient(FakeLLMClient):
-    async def classify_tool_context(self, *, session_id, context_request_id, task_description, available_tools):
+    async def classify_tool_context(self, *, session_id, context_request_id, task_description, available_providers, available_tools):
         raise bad_request("llm_invalid_response", "LLM response was not valid tool context JSON.")
 
 
@@ -81,13 +83,13 @@ def test_get_more_context_creates_capsule_and_records_llm_interaction(llm_client
     response = llm_client.post(
         "/mcp/sessions/session-2/tools/call",
         json={
-            "tool_name": "getMoreContext",
-            "arguments": {
-                "context_request_id": start["context_request_id"],
-                "task_description": "Plan a FastAPI SaaS application on AWS under 300 USD/month.",
+                "tool_name": "getMoreContext",
+                "arguments": {
+                    "context_request_id": start["context_request_id"],
+                    "task_description": "Plan a FastAPI SaaS application on DigitalOcean under 300 USD/month.",
+                },
             },
-        },
-    )
+        )
 
     assert response.status_code == 200
     payload = response.json()
@@ -106,6 +108,7 @@ def test_get_more_context_creates_capsule_and_records_llm_interaction(llm_client
     assert artifact.capsule_id == payload["capsule_id"]
 
     capsule = app_state.service.store.capsules[payload["capsule_id"]]
+    assert capsule.intent.cloud_provider == "digital-ocean"
     selected_names = [app_state.service.store.tool_registry[tool_id].name for tool_id in capsule.selected_tool_ids]
     hidden_names = [hidden.name for hidden in capsule.hidden_tools]
     assert "planning.generate_architecture" in selected_names
@@ -132,6 +135,45 @@ def test_completed_context_list_returns_concrete_tools(llm_client):
     assert "getMoreContext" not in tool_names
     assert "planning.generate_architecture" in tool_names
     assert "aws.apply_terraform" not in tool_names
+
+
+def test_invalid_provider_from_llm_is_rejected():
+    class BadProviderLLMClient(FakeLLMClient):
+        async def classify_tool_context(self, *, session_id, context_request_id, task_description, available_providers, available_tools):
+            result = LLMToolContextResult(
+                intent="architecture_planning",
+                workload_type="saas_web_app",
+                cloud_provider="unknown-provider",
+                selected_tool_names=["planning.generate_architecture"],
+                confidence=0.8,
+                reasoning_summary="invalid provider",
+            )
+            return LLMToolContextResponse(
+                result=result,
+                raw_response=result.model_dump_json(),
+                request_prompt="bad provider",
+                usage=LLMUsage(input_tokens=1, output_tokens=1, total_tokens=2),
+                provider=self.provider,
+                model=self.model,
+                latency_ms=1,
+            )
+
+    app_state = build_app_state(llm_client=BadProviderLLMClient())
+    with TestClient(create_app(app_state=app_state)) as client:
+        start = client.get("/mcp/sessions/session-bad-provider/tools/list").json()
+        response = client.post(
+            "/mcp/sessions/session-bad-provider/tools/call",
+            json={
+                "tool_name": "getMoreContext",
+                "arguments": {
+                    "context_request_id": start["context_request_id"],
+                    "task_description": "Plan a SaaS app.",
+                },
+            },
+        )
+
+        assert response.status_code == 400
+        assert response.json()["detail"]["reasonCode"] == "provider_not_available"
 
 
 def test_session_tool_call_proxies_through_active_capsule(llm_client):

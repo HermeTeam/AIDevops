@@ -21,6 +21,7 @@ from smart_mcp_control_plane.domain.models import (
     utc_now,
 )
 from smart_mcp_control_plane.services.control_plane import ControlPlaneService
+from smart_mcp_control_plane.services.provider_catalog_service import ProviderCatalogService
 from smart_mcp_control_plane.services.errors import ServiceError, bad_request, forbidden, not_found
 from smart_mcp_control_plane.services.llm_client import LLMClient, LLMToolContextResponse, llm_unavailable
 from smart_mcp_control_plane.services.store import InMemoryStore
@@ -139,10 +140,18 @@ def normalize_session_tool_name(name: str) -> str:
 
 
 class ToolContextOrchestrator:
-    def __init__(self, *, store: InMemoryStore, control_plane: ControlPlaneService, llm_client: LLMClient) -> None:
+    def __init__(
+        self,
+        *,
+        store: InMemoryStore,
+        control_plane: ControlPlaneService,
+        llm_client: LLMClient,
+        provider_catalog_service: ProviderCatalogService,
+    ) -> None:
         self.store = store
         self.control_plane = control_plane
         self.llm_client = llm_client
+        self.provider_catalog_service = provider_catalog_service
 
     def start_context_request(self, session_id: str) -> tuple[SessionProfile, ToolContextRequest, list[dict[str, Any]]]:
         profile = self._get_or_create_profile(session_id)
@@ -216,11 +225,15 @@ class ToolContextOrchestrator:
             },
         )
 
+        available_provider_summaries = [summary.model_dump(mode="json") for summary in self.provider_catalog_service.summaries()]
+        fallback_intent = self.control_plane.intent_classifier.classify(task_description)
+
         try:
             response = await self.llm_client.classify_tool_context(
                 session_id=session_id,
                 context_request_id=context_request_id,
                 task_description=task_description,
+                available_providers=available_provider_summaries,
                 available_tools=list(self.store.tool_registry.values()),
             )
         except Exception as exc:
@@ -246,15 +259,17 @@ class ToolContextOrchestrator:
             raise service_error from exc
 
         interaction = self._record_success_interaction(session_id=session_id, context_request_id=context_request_id, response=response)
-        intent = self._intent_from_llm(response)
+        intent = self._intent_from_llm(response, fallback_intent=fallback_intent)
         candidate_tools = self._candidate_tools(response)
         selected_tools, hidden_tools = self.control_plane.router.route(
             workspace=workspace,
             tools=candidate_tools,
             intent=intent.intent,
             workload_type=intent.workload_type,
+            cloud_provider=intent.cloud_provider,
         )
         hidden_tools = self._include_non_candidate_hidden_tools(candidate_tools, hidden_tools)
+        provider_summary = self.provider_catalog_service.summary_map().get(intent.cloud_provider)
         capsule = self.control_plane.create_capsule_from_intent(
             session_id=session_id,
             prompt=task_description,
@@ -264,6 +279,8 @@ class ToolContextOrchestrator:
             replacement_of=profile.current_capsule_id,
             update_reason="llm_context_refresh",
             source=ToolCapsuleSource.llm_assisted,
+            provider_catalog_hash=self.provider_catalog_service.catalog_hash(),
+            provider_capabilities_snapshot={} if provider_summary is None else provider_summary.model_dump(mode="json"),
         )
         artifact = self.control_plane.generate_artifact_for_capsule(capsule=capsule, prompt=task_description)
 
@@ -467,24 +484,43 @@ class ToolContextOrchestrator:
         self.store.llm_interactions[interaction.id] = interaction
         return interaction
 
-    def _intent_from_llm(self, response: LLMToolContextResponse) -> IntentClassificationResult:
+    def _intent_from_llm(
+        self,
+        response: LLMToolContextResponse,
+        *,
+        fallback_intent: IntentClassificationResult,
+    ) -> IntentClassificationResult:
         result = response.result
+        available_provider_ids = set(self.provider_catalog_service.available_provider_ids())
+        selected_provider = result.cloud_provider.strip()
+        if selected_provider and selected_provider not in available_provider_ids:
+            raise bad_request("provider_not_available", f"Provider '{selected_provider}' is not currently available.")
+        if not selected_provider:
+            selected_provider = fallback_intent.cloud_provider or self.provider_catalog_service.default_provider_id()
         return IntentClassificationResult(
             intent=result.intent,
-            cloud_provider=result.cloud_provider,
+            cloud_provider=selected_provider,
             workload_type=result.workload_type,
             risk_mode=result.risk_mode,
             budget_limit_monthly=result.budget_limit_monthly,
             confidence=result.confidence,
+            provider_confidence=result.provider_confidence if result.provider_confidence is not None else fallback_intent.provider_confidence,
+            provider_selection_source="llm" if result.cloud_provider.strip() else fallback_intent.provider_selection_source,
+            provider_ambiguity_flags=list(fallback_intent.provider_ambiguity_flags),
             clarification_questions=result.clarification_questions,
-            extracted_keywords=[result.intent, result.workload_type, result.cloud_provider],
+            extracted_keywords=[result.intent, result.workload_type, selected_provider],
         )
 
     def _candidate_tools(self, response: LLMToolContextResponse) -> list[Tool]:
         registry_by_name = {tool.name: tool for tool in self.store.tool_registry.values()}
         selected_names = [name for name in response.result.selected_tool_names if name in registry_by_name]
+        provider_id = response.result.cloud_provider.strip()
         if not selected_names:
-            return list(self.store.tool_registry.values())
+            return [
+                tool
+                for tool in self.store.tool_registry.values()
+                if tool.provider in {"internal", provider_id} or provider_id in tool.tags
+            ]
         return [registry_by_name[name] for name in selected_names]
 
     def _include_non_candidate_hidden_tools(self, candidate_tools: list[Tool], hidden_tools: list[HiddenTool]) -> list[HiddenTool]:

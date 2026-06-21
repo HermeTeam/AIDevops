@@ -127,7 +127,7 @@ class ClientIntegration(BaseEntity):
 
 class CloudAccount(BaseEntity):
     workspace_id: str
-    provider: str = "aws"
+    provider: str
     account_name: str
     onboarding_mode: str = "oidc_read_only"
     status: str = "connected_read_only"
@@ -158,6 +158,9 @@ class IntentClassificationResult(BaseModel):
     risk_mode: PolicyMode
     budget_limit_monthly: int | None = None
     confidence: float
+    provider_confidence: float | None = None
+    provider_selection_source: str = "fallback"
+    provider_ambiguity_flags: list[str] = Field(default_factory=list)
     ambiguity_flags: list[str] = Field(default_factory=list)
     clarification_questions: list[str] = Field(default_factory=list)
     extracted_keywords: list[str] = Field(default_factory=list)
@@ -191,6 +194,8 @@ class ToolCapsule(BaseEntity):
     policy_mode: PolicyMode
     risk_boundaries: list[str]
     intent: IntentClassificationResult
+    provider_catalog_hash: str | None = None
+    provider_capabilities_snapshot: dict[str, Any] = Field(default_factory=dict)
     expires_at: datetime
     replacement_of: str | None = None
     update_reason: str = "initial"
@@ -331,6 +336,17 @@ class McpServer(BaseEntity):
     discovered_tool_ids: list[str] = Field(default_factory=list)
     connection_error: str | None = None
     mcp_server_key: str = ""
+
+
+class ProviderCatalogSummary(BaseModel):
+    provider_id: str
+    display_name: str
+    catalog_present: bool
+    server_count: int
+    available_categories: list[str] = Field(default_factory=list)
+    supports_internal_planning_profile: bool = False
+    connection_ready: bool = False
+    missing_requirements: list[str] = Field(default_factory=list)
 
 
 class BillingSummary(BaseModel):
