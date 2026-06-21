@@ -43,8 +43,10 @@ class Settings(BaseSettings):
     llm_max_tokens: int = Field(default=1200, ge=128, le=8000)
     llm_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
     llm_request_logging_enabled: bool = True
-    mcp_catalog_path: str = "./allmcps"
-    mcp_enabled_providers: str = "aws,digital-ocean"
+    mcp_catalog_path: str = "/app/allmcps"
+    mcp_enabled_providers: str = "all"
+    mcp_auto_connect_servers: bool = False
+    mcp_fail_on_missing_catalog: bool = True
     mcp_server_timeout_seconds: int = Field(default=30, ge=5, le=120)
     mcp_strict_init: bool = True
     mcp_session_ttl_minutes: int = Field(default=60, ge=5, le=1440)

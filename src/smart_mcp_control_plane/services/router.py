@@ -9,12 +9,19 @@ class SmartToolRouter:
         self.policy_engine = policy_engine
         self.max_visible_tools = max_visible_tools
 
-    def route(self, workspace: Workspace, tools: list[Tool], intent: str, workload_type: str) -> tuple[list[Tool], list[HiddenTool]]:
+    def route(
+        self,
+        workspace: Workspace,
+        tools: list[Tool],
+        intent: str,
+        workload_type: str,
+        cloud_provider: str = "",
+    ) -> tuple[list[Tool], list[HiddenTool]]:
         scored_tools: list[tuple[int, Tool]] = []
         hidden_tools: list[HiddenTool] = []
         mandatory_categories = self._mandatory_categories_for(intent)
 
-        intent_keywords = {intent, workload_type, "aws", "plan", "terraform", "cost", "security"}
+        intent_keywords = {intent, workload_type, cloud_provider, "plan", "terraform", "cost", "security"}
         for tool in tools:
             decision = self.policy_engine.evaluate(workspace, tool)
             if decision.decision != PolicyDecisionType.allowed:
@@ -29,6 +36,8 @@ class SmartToolRouter:
                 continue
 
             score = sum(1 for tag in tool.tags if tag in intent_keywords)
+            if cloud_provider and tool.provider == cloud_provider:
+                score += 25
             if tool.category in mandatory_categories:
                 score += 10
             if tool.provider == "internal":

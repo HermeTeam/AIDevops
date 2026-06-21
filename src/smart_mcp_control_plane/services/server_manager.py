@@ -42,7 +42,7 @@ _PLACEHOLDER_VALUES = {
 }
 
 
-def _resolve_aws_env(env: dict[str, str]) -> dict[str, str]:
+def _resolve_server_env(env: dict[str, str]) -> dict[str, str]:
     resolved = dict(env)
 
     aws_profile = os.environ.get("AWS_PROFILE", "default")
@@ -171,7 +171,7 @@ class ServerManager:
         server.connection_state = McpServerConnectionState.connecting
         server.connection_error = None
 
-        resolved_env = _resolve_aws_env(server.env)
+        resolved_env = _resolve_server_env(server.env)
         if env_overrides:
             resolved_env.update(env_overrides)
         resolved_headers = _resolve_headers(server.headers)

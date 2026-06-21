@@ -22,11 +22,12 @@ from smart_mcp_control_plane.services.llm_client import LLMClient, StaticLLMClie
 from smart_mcp_control_plane.services.mongo_conversation_repo import MongoConversationRepo
 from smart_mcp_control_plane.services.openrouter_llm_client import OpenRouterLLMClient
 from smart_mcp_control_plane.services.policy import PolicyEngine
+from smart_mcp_control_plane.services.provider_catalog_service import ProviderCatalogService
 from smart_mcp_control_plane.services.router import SmartToolRouter
 from smart_mcp_control_plane.services.store import InMemoryStore
 from smart_mcp_control_plane.services.streaming import StreamingChatService
 from smart_mcp_control_plane.services.tool_context_orchestrator import ToolContextOrchestrator
-from smart_mcp_control_plane.services.catalog_loader import load_catalog
+from smart_mcp_control_plane.services.catalog_loader import get_catalog_root, load_catalog
 from smart_mcp_control_plane.services.server_manager import ServerManager
 
 
@@ -46,14 +47,14 @@ def _seed_tools() -> list[Tool]:
         Tool(
             id="planning.generate_architecture",
             name="planning.generate_architecture",
-            description="Generate an AWS architecture recommendation for the active workload.",
+            description="Generate a provider-aware architecture recommendation for the active workload.",
             provider="internal",
             category="planning",
             risk_level=ToolRiskLevel.l1,
             required_permissions=[],
             mutability=ToolMutability.plan,
             supported_modes=[PolicyMode.plan_only, PolicyMode.review_first],
-            tags=["architecture_planning", "aws", "saas_web_app", "ai_backend", "media_upload_app"],
+            tags=["architecture_planning", "saas_web_app", "ai_backend", "media_upload_app"],
         ),
         Tool(
             id="aws.read_inventory",
@@ -77,7 +78,7 @@ def _seed_tools() -> list[Tool]:
             required_permissions=[],
             mutability=ToolMutability.plan,
             supported_modes=[PolicyMode.plan_only, PolicyMode.review_first],
-            tags=["architecture_planning", "terraform", "aws", "saas_web_app", "ai_backend", "media_upload_app"],
+            tags=["architecture_planning", "terraform", "saas_web_app", "ai_backend", "media_upload_app"],
         ),
         Tool(
             id="cost.estimate_monthly",
@@ -89,7 +90,7 @@ def _seed_tools() -> list[Tool]:
             required_permissions=[],
             mutability=ToolMutability.plan,
             supported_modes=[PolicyMode.plan_only, PolicyMode.review_first],
-            tags=["cost_estimate", "aws", "budget", "saas_web_app", "ai_backend", "media_upload_app"],
+            tags=["cost_estimate", "budget", "saas_web_app", "ai_backend", "media_upload_app"],
         ),
         Tool(
             id="security.review_plan",
@@ -101,7 +102,7 @@ def _seed_tools() -> list[Tool]:
             required_permissions=[],
             mutability=ToolMutability.plan,
             supported_modes=[PolicyMode.plan_only, PolicyMode.review_first],
-            tags=["security_review", "aws", "iam", "public_exposure"],
+            tags=["security_review", "iam", "public_exposure"],
         ),
         Tool(
             id="governance.create_approval",
@@ -162,15 +163,36 @@ def build_app_state(llm_client: LLMClient | None = None) -> AppState:
         store.tool_registry[tool.id] = tool
 
     server_manager = ServerManager()
-    enabled_providers = [p.strip() for p in settings.mcp_enabled_providers.split(",") if p.strip()]
+    if settings.mcp_enabled_providers.strip().lower() == "all":
+        catalog_root = get_catalog_root()
+        enabled_providers = sorted(
+            d.name for d in catalog_root.iterdir() if catalog_root.exists() and d.is_dir() and (d / "servers.json").exists()
+        ) if catalog_root.exists() else []
+    else:
+        enabled_providers = [p.strip() for p in settings.mcp_enabled_providers.split(",") if p.strip()]
+    if settings.mcp_fail_on_missing_catalog and not enabled_providers:
+        raise RuntimeError(f"No MCP provider catalogs were found under {get_catalog_root()}.")
+    provider_catalog_service = ProviderCatalogService(enabled_provider_ids=enabled_providers)
     for provider in enabled_providers:
         catalog_servers = load_catalog(provider=provider)
         for mcp_server in catalog_servers:
             store.mcp_servers[mcp_server.catalog_id] = mcp_server
+            if settings.mcp_auto_connect_servers:
+                server_manager.connect(mcp_server)
+                discovered = server_manager.discover_tools(mcp_server)
+                for tool in discovered:
+                    store.tool_registry[tool.id] = tool
+
+    available_provider_ids = provider_catalog_service.available_provider_ids()
+    default_provider_id = provider_catalog_service.default_provider_id()
+    intent_classifier = IntentClassifier(
+        available_provider_ids=available_provider_ids,
+        default_provider_id=default_provider_id,
+    )
 
     service = ControlPlaneService(
         store=store,
-        intent_classifier=IntentClassifier(),
+        intent_classifier=intent_classifier,
         router=SmartToolRouter(policy_engine=PolicyEngine(), max_visible_tools=6),
         artifact_generator=ArtifactGenerator(),
         server_manager=server_manager,
@@ -197,6 +219,7 @@ def build_app_state(llm_client: LLMClient | None = None) -> AppState:
         store=store,
         control_plane=service,
         llm_client=llm_client,
+        provider_catalog_service=provider_catalog_service,
     )
     billing = BillingSummary(
         workspace_id=workspace.id,

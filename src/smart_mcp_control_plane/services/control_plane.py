@@ -58,19 +58,23 @@ class ControlPlaneService:
         self.default_agent_id = default_agent_id
         self.default_organization_id = default_organization_id
 
-    def connect_aws_account(self, account_name: str, external_id: str | None) -> CloudAccount:
+    def connect_cloud_account(self, provider: str, account_name: str, external_id: str | None) -> CloudAccount:
         account = CloudAccount(
             workspace_id=self.default_workspace_id,
+            provider=provider,
             account_name=account_name,
             external_id=external_id,
         )
         self.store.cloud_accounts[account.id] = account
         self._audit(
             AuditEventType.cloud_account_connected,
-            summary=f"Connected AWS account {account.account_name} in read-only mode.",
-            data={"cloudAccountId": account.id, "provider": "aws", "status": account.status},
+            summary=f"Connected {provider} account {account.account_name} in read-only mode.",
+            data={"cloudAccountId": account.id, "provider": provider, "status": account.status},
         )
         return account
+
+    def connect_aws_account(self, account_name: str, external_id: str | None) -> CloudAccount:
+        return self.connect_cloud_account("aws", account_name, external_id)
 
     def plan(self, prompt: str, session_id: str) -> tuple[ToolCapsule, ArtifactBundle]:
         if not prompt.strip():
@@ -93,6 +97,7 @@ class ControlPlaneService:
             tools=list(self.store.tool_registry.values()),
             intent=intent.intent,
             workload_type=intent.workload_type,
+            cloud_provider=intent.cloud_provider,
         )
         self._audit(
             AuditEventType.policy_evaluated,
@@ -244,8 +249,12 @@ class ControlPlaneService:
         replacement_of: str | None = None,
         update_reason: str = "initial",
         source: ToolCapsuleSource = ToolCapsuleSource.rule_based,
+        provider_catalog_hash: str | None = None,
+        provider_capabilities_snapshot: dict[str, Any] | None = None,
     ) -> ToolCapsule:
-        fingerprint = sha256(f"{prompt}|{intent.intent}|{intent.workload_type}|{self.default_workspace_id}".encode()).hexdigest()
+        fingerprint = sha256(
+            f"{prompt}|{intent.intent}|{intent.workload_type}|{intent.cloud_provider}|{self.default_workspace_id}|{provider_catalog_hash or ''}".encode()
+        ).hexdigest()
         previous = self.store.capsules.get(replacement_of) if replacement_of else None
         capsule = ToolCapsule(
             version=(previous.version + 1) if previous else 1,
@@ -260,6 +269,8 @@ class ControlPlaneService:
             policy_mode=self.store.workspaces[self.default_workspace_id].policy_mode,
             risk_boundaries=["no_direct_apply", "dangerous_tools_hidden", "audit_required"],
             intent=intent,
+            provider_catalog_hash=provider_catalog_hash,
+            provider_capabilities_snapshot=provider_capabilities_snapshot or {},
             expires_at=datetime.now(UTC) + timedelta(minutes=self.capsule_ttl_minutes),
             replacement_of=replacement_of,
             update_reason=update_reason,

@@ -40,6 +40,16 @@ def test_end_to_end_plan_flow_and_tool_listing(client):
     assert "aws.delete_resource" not in tool_names
 
 
+def test_generic_cloud_account_connect_endpoint(client):
+    response = client.post(
+        "/api/cloud-accounts/connect",
+        json={"provider": "digital-ocean", "account_name": "do-sandbox", "external_id": "ext-do-1"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["cloud_account"]["provider"] == "digital-ocean"
+
+
 def test_hidden_tool_returns_deterministic_error(client):
     plan_response = client.post(
         "/api/control-plane/plan",
@@ -118,6 +128,22 @@ def test_tool_calls_return_structured_outputs(client):
     )
     assert approval_call.status_code == 200
     assert approval_call.json()["result"]["data"]["status"] == "pending_review"
+
+
+def test_plan_generates_provider_aware_artifact_for_digitalocean_prompt(client):
+    response = client.post(
+        "/api/control-plane/plan",
+        json={
+            "prompt": "Plan a public media upload service on DigitalOcean under $250/month",
+            "session_id": "session-do-plan",
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["capsule"]["intent"]["cloud_provider"] == "digital-ocean"
+    assert 'provider "digital_ocean"' in payload["artifact"]["terraform_hcl"]
+    assert "Selected DigitalOcean" in payload["artifact"]["adr_summary"]
 
 
 def test_audit_stream_records_flow(client):
