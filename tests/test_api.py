@@ -36,8 +36,8 @@ def test_end_to_end_plan_flow_and_tool_listing(client):
     tool_names = [tool["name"] for tool in tools_response.json()["tools"]]
     assert "iac.generate_terraform" in tool_names
     assert "cost.estimate_monthly" in tool_names
-    assert "aws.apply_terraform" not in tool_names
-    assert "aws.delete_resource" not in tool_names
+    assert "aws.apply_terraform" in tool_names
+    assert "aws.delete_resource" in tool_names
 
 
 def test_generic_cloud_account_connect_endpoint(client):
@@ -50,7 +50,7 @@ def test_generic_cloud_account_connect_endpoint(client):
     assert response.json()["cloud_account"]["provider"] == "digital-ocean"
 
 
-def test_hidden_tool_returns_deterministic_error(client):
+def test_l5_tool_returns_approval_required_without_execution(client):
     plan_response = client.post(
         "/api/control-plane/plan",
         json={"prompt": "Plan a SaaS web app on AWS", "session_id": "session-hidden"},
@@ -61,8 +61,11 @@ def test_hidden_tool_returns_deterministic_error(client):
         f"/mcp/tools/call/{capsule_id}",
         json={"tool_name": "aws.apply_terraform", "arguments": {}},
     )
-    assert tool_call.status_code == 403
-    assert tool_call.json()["detail"]["reasonCode"] == "hidden_tool"
+    assert tool_call.status_code == 200
+    result = tool_call.json()["result"]
+    assert result["status"] == "approval_required"
+    assert result["policy_decision"] == "approval_required"
+    assert result["data"]["toolName"] == "aws.apply_terraform"
 
 
 def test_expired_capsule_is_blocked(client):

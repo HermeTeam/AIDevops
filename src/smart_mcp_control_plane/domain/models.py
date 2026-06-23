@@ -43,6 +43,7 @@ class PolicyDecisionType(str, Enum):
     allowed = "allowed"
     hidden = "hidden"
     blocked = "blocked"
+    confirmation_required = "confirmation_required"
     approval_required = "approval_required"
 
 
@@ -55,6 +56,18 @@ class AuditEventType(str, Enum):
     artifact_created = "artifact_created"
     tool_called = "tool_called"
     approval_requested = "approval_requested"
+    tool_confirmation_requested = "tool_confirmation_requested"
+    tool_confirmation_confirmed = "tool_confirmation_confirmed"
+    tool_confirmation_rejected = "tool_confirmation_rejected"
+    tool_confirmation_expired = "tool_confirmation_expired"
+    tool_confirmation_used = "tool_confirmation_used"
+    tool_execution_blocked = "tool_execution_blocked"
+    tool_execution_started = "tool_execution_started"
+    tool_execution_completed = "tool_execution_completed"
+    tool_execution_failed = "tool_execution_failed"
+    mcp_discovery_started = "mcp_discovery_started"
+    mcp_discovery_completed = "mcp_discovery_completed"
+    mcp_discovery_failed = "mcp_discovery_failed"
     llm_context_requested = "llm_context_requested"
     llm_request_sent = "llm_request_sent"
     llm_response_received = "llm_response_received"
@@ -181,6 +194,17 @@ class HiddenTool(BaseModel):
     human_reason: str
 
 
+class GatedTool(BaseModel):
+    tool_id: str
+    name: str
+    decision: PolicyDecisionType
+    reason_code: str
+    human_reason: str
+    risk_level: ToolRiskLevel
+    required_confirmation: bool = False
+    required_approval: bool = False
+
+
 class ToolCapsule(BaseEntity):
     version: int = 1
     organization_id: str
@@ -190,6 +214,7 @@ class ToolCapsule(BaseEntity):
     session_id: str
     context_fingerprint: str
     selected_tool_ids: list[str]
+    gated_tools: list[GatedTool] = Field(default_factory=list)
     hidden_tools: list[HiddenTool]
     policy_mode: PolicyMode
     risk_boundaries: list[str]
@@ -304,6 +329,55 @@ class ApprovalRequest(BaseEntity):
     status: str = "pending_review"
     cost_impact_summary: str | None = None
     security_summary: str | None = None
+
+
+class ToolConfirmationStatus(str, Enum):
+    pending = "pending"
+    confirmed = "confirmed"
+    rejected = "rejected"
+    expired = "expired"
+    used = "used"
+
+
+class ConfirmationActorType(str, Enum):
+    user = "user"
+    agent = "agent"
+
+
+class AgentConfirmationPolicy(BaseModel):
+    agent_id: str
+    can_confirm_tools: bool = False
+    max_confirmable_risk_level: ToolRiskLevel = ToolRiskLevel.l2
+    allowed_tool_categories: list[str] = Field(default_factory=list)
+    denied_tool_categories: list[str] = Field(default_factory=list)
+    require_human_for_l4_l5: bool = True
+
+
+class ToolConfirmationRequest(BaseEntity):
+    organization_id: str
+    workspace_id: str
+    session_id: str
+    capsule_id: str
+    requester_user_id: str | None = None
+    requester_agent_id: str | None = None
+    confirmer_type: ConfirmationActorType | None = None
+    confirmer_id: str | None = None
+    tool_id: str
+    tool_name: str
+    provider: str
+    server_id: str | None = None
+    risk_level: ToolRiskLevel
+    decision: PolicyDecisionType
+    reason_code: str
+    human_reason: str
+    arguments: dict[str, Any]
+    arguments_hash: str
+    preview: dict[str, Any] = Field(default_factory=dict)
+    status: ToolConfirmationStatus = ToolConfirmationStatus.pending
+    confirmation_token_hash: str | None = None
+    expires_at: datetime
+    confirmed_at: datetime | None = None
+    used_at: datetime | None = None
 
 
 class McpServerTransport(str, Enum):

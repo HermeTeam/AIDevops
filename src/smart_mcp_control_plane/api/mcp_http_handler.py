@@ -21,6 +21,7 @@ from smart_mcp_control_plane.services.store import InMemoryStore
 from smart_mcp_control_plane.services.tool_context_orchestrator import (
     CAPSULE_CALL_TOOL,
     CAPSULE_LIST_TOOLS_TOOL,
+    CONFIRM_TOOL_CALL_TOOL,
     SESSION_CONTROL_TOOLS,
     ToolContextOrchestrator,
     normalize_session_tool_name,
@@ -333,6 +334,10 @@ class McpHttpHandler:
                 tool_name=target_tool_name,
                 arguments=target_arguments,
             )
+            return self._tool_output_to_mcp_result(result)
+
+        if name == CONFIRM_TOOL_CALL_TOOL["name"]:
+            result = self.orchestrator.confirm_tool_call(session_id=session_id, arguments=arguments)
             return self._tool_output_to_mcp_result(result)
 
         result = self.orchestrator.call_session_tool(session_id=session_id, tool_name=name, arguments=arguments)

@@ -6,6 +6,7 @@ from typing import Any
 
 from smart_mcp_control_plane.domain.models import (
     AuditEventType,
+    ConfirmationActorType,
     HiddenTool,
     IntentClassificationResult,
     LLMInteraction,
@@ -88,6 +89,25 @@ CAPSULE_CALL_TOOL = {
     "category": "session_control",
 }
 
+CONFIRM_TOOL_CALL_TOOL = {
+    "name": "smartmcp.confirm_tool_call",
+    "description": "Confirm or reject a pending dangerous Tool Capsule call. Confirmation is scoped to one exact tool call and argument hash.",
+    "inputSchema": {
+        "type": "object",
+        "required": ["confirmation_id", "decision"],
+        "properties": {
+            "confirmation_id": {"type": "string", "description": "The confirmation request ID returned by a confirmation_required tool call."},
+            "decision": {"type": "string", "enum": ["confirm", "reject"], "description": "Whether to confirm or reject the pending tool call."},
+            "actor_type": {"type": "string", "enum": ["user", "agent"], "default": "user"},
+            "actor_id": {"type": "string"},
+        },
+        "additionalProperties": False,
+    },
+    "outputSchema": {"type": "object"},
+    "provider": "smartmcp",
+    "category": "session_control",
+}
+
 
 def _alias_tool(tool: dict[str, Any], alias_name: str) -> dict[str, Any]:
     return {
@@ -113,6 +133,7 @@ SESSION_CONTROL_TOOLS = [
     *CAPSULE_LIST_TOOLS_ALIASES,
     CAPSULE_CALL_TOOL,
     *CAPSULE_CALL_TOOL_ALIASES,
+    CONFIRM_TOOL_CALL_TOOL,
 ]
 SESSION_TOOL_ALIASES = {
     "capsulelist_tools": CAPSULE_LIST_TOOLS_TOOL["name"],
@@ -261,7 +282,7 @@ class ToolContextOrchestrator:
         interaction = self._record_success_interaction(session_id=session_id, context_request_id=context_request_id, response=response)
         intent = self._intent_from_llm(response, fallback_intent=fallback_intent)
         candidate_tools = self._candidate_tools(response)
-        selected_tools, hidden_tools = self.control_plane.router.route(
+        selected_tools, gated_tools, hidden_tools = self.control_plane.router.route(
             workspace=workspace,
             tools=candidate_tools,
             intent=intent.intent,
@@ -275,6 +296,7 @@ class ToolContextOrchestrator:
             prompt=task_description,
             intent=intent,
             selected_tools=selected_tools,
+            gated_tools=gated_tools,
             hidden_tools=hidden_tools,
             replacement_of=profile.current_capsule_id,
             update_reason="llm_context_refresh",
@@ -318,6 +340,7 @@ class ToolContextOrchestrator:
                 "capsuleId": capsule.id,
                 "artifactId": artifact.id,
                 "selectedToolNames": [tool.name for tool in selected_tools],
+                "gatedToolNames": [gated.name for gated in gated_tools],
                 "hiddenToolNames": [hidden.name for hidden in hidden_tools],
                 "confidence": response.result.confidence,
                 "reasoningSummary": response.result.reasoning_summary,
@@ -357,6 +380,7 @@ class ToolContextOrchestrator:
         capsule_id = profile.current_capsule_id if profile is not None else None
         clarification_prompt = None
         hidden_tools: list[dict[str, Any]] = []
+        gated_tools: list[dict[str, Any]] = []
         tools: list[dict[str, Any]] = []
 
         if profile is not None and context_request_id:
@@ -368,6 +392,7 @@ class ToolContextOrchestrator:
             capsule = self.control_plane.get_capsule(capsule_id)
             tools = [self._tool_payload(tool) for tool in self.control_plane.list_tools(capsule_id)]
             hidden_tools = [hidden.model_dump(mode="json") for hidden in capsule.hidden_tools]
+            gated_tools = [gated.model_dump(mode="json") for gated in capsule.gated_tools]
 
         has_capsule = capsule_id is not None
         summary = "Listed current Tool Capsule tools." if has_capsule else "No active Tool Capsule yet. Call getMoreContext first."
@@ -396,6 +421,7 @@ class ToolContextOrchestrator:
                 if has_capsule or context_request_id is None
                 else {"context_request_id": context_request_id, "task_description": "<describe your cloud infrastructure task>"},
                 "tools": tools,
+                "gatedTools": gated_tools,
                 "hiddenTools": hidden_tools,
             },
             evidence=["Session tool bridge exposes the active Tool Capsule without requiring a refreshed MCP tool registry."],
@@ -409,6 +435,60 @@ class ToolContextOrchestrator:
         if not profile.current_capsule_id:
             raise bad_request("tool_context_required", "Call getMoreContext before invoking concrete tools.")
         return self.control_plane.call_tool(capsule_id=profile.current_capsule_id, tool_name=tool_name, arguments=arguments)
+
+    def confirm_tool_call(self, *, session_id: str, arguments: dict[str, Any]) -> ToolOutput:
+        self._require_profile(session_id)
+        confirmation_id = arguments.get("confirmation_id")
+        decision = arguments.get("decision")
+        actor_type_value = arguments.get("actor_type", "user")
+        actor_id = arguments.get("actor_id")
+        if not isinstance(confirmation_id, str) or decision not in {"confirm", "reject"}:
+            raise bad_request("invalid_tool_arguments", "smartmcp.confirm_tool_call requires confirmation_id and decision=confirm|reject.")
+        try:
+            actor_type = ConfirmationActorType(actor_type_value)
+        except ValueError as exc:
+            raise bad_request("invalid_actor_type", "actor_type must be user or agent.") from exc
+        if actor_id is not None and not isinstance(actor_id, str):
+            raise bad_request("invalid_actor_id", "actor_id must be a string when provided.")
+
+        if decision == "confirm":
+            confirmation = self.control_plane.tool_confirmation_service.confirm(
+                confirmation_id=confirmation_id,
+                actor_type=actor_type,
+                actor_id=actor_id,
+            )
+            event_type = AuditEventType.tool_confirmation_confirmed
+            summary = "Confirmed pending dangerous tool call."
+        else:
+            confirmation = self.control_plane.tool_confirmation_service.reject(
+                confirmation_id=confirmation_id,
+                actor_type=actor_type,
+                actor_id=actor_id,
+            )
+            event_type = AuditEventType.tool_confirmation_rejected
+            summary = "Rejected pending dangerous tool call."
+
+        audit_event = self.control_plane.record_audit(
+            event_type,
+            summary=summary,
+            capsule_id=confirmation.capsule_id,
+            data={
+                "confirmationId": confirmation.id,
+                "status": confirmation.status.value,
+                "toolName": confirmation.tool_name,
+                "actorType": confirmation.confirmer_type.value if confirmation.confirmer_type else None,
+                "actorId": confirmation.confirmer_id,
+            },
+        )
+        return ToolOutput(
+            status="ok",
+            summary=summary,
+            data=confirmation.model_dump(mode="json"),
+            evidence=["Confirmation state is scoped to the original tool call."],
+            warnings=[] if decision == "confirm" else ["Rejected confirmations cannot be used for execution."],
+            policy_decision=PolicyDecisionType.allowed,
+            audit_event_id=audit_event.id,
+        )
 
     @staticmethod
     def _tool_payload(tool: Tool) -> dict[str, Any]:

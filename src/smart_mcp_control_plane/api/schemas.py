@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from smart_mcp_control_plane.domain.models import ApprovalRequest, ArtifactBundle, AuditEvent, BillingSummary, CloudAccount, McpServer, ToolCapsule, ToolOutput
+from smart_mcp_control_plane.domain.models import ApprovalRequest, ArtifactBundle, AuditEvent, BillingSummary, CloudAccount, McpServer, ToolCapsule, ToolConfirmationRequest, ToolOutput
 from smart_mcp_control_plane.domain.conversation import ConversationMessage, ConversationThread
 
 
@@ -105,6 +105,19 @@ class ApprovalRequestPayload(BaseModel):
 
 class ApprovalResponse(BaseModel):
     approval: ApprovalRequest
+
+
+class ToolConfirmationListResponse(BaseModel):
+    items: list[ToolConfirmationRequest]
+
+
+class ToolConfirmationResponse(BaseModel):
+    confirmation: ToolConfirmationRequest
+
+
+class ToolConfirmationDecisionRequest(BaseModel):
+    actor_type: str = "user"
+    actor_id: str | None = None
 
 
 class BillingResponse(BaseModel):

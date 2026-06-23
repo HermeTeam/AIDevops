@@ -20,6 +20,7 @@ SESSION_CONTROL_TOOL_NAMES = [
     "capsule__list_tool",
     "capsule.call_tool",
     "capsulecall_tool",
+    "smartmcp.confirm_tool_call",
 ]
 
 
@@ -111,11 +112,13 @@ def test_get_more_context_creates_capsule_and_records_llm_interaction(llm_client
     assert capsule.intent.cloud_provider == "digital-ocean"
     selected_names = [app_state.service.store.tool_registry[tool_id].name for tool_id in capsule.selected_tool_ids]
     hidden_names = [hidden.name for hidden in capsule.hidden_tools]
+    gated_names = [gated.name for gated in capsule.gated_tools]
     assert "planning.generate_architecture" in selected_names
     assert "cost.estimate_monthly" in selected_names
     assert "security.review_plan" in selected_names
     assert "aws.apply_terraform" not in selected_names
-    assert "aws.apply_terraform" in hidden_names
+    assert "aws.apply_terraform" not in hidden_names
+    assert "aws.apply_terraform" in gated_names
 
 
 def test_completed_context_list_returns_concrete_tools(llm_client):
@@ -134,7 +137,7 @@ def test_completed_context_list_returns_concrete_tools(llm_client):
     tool_names = [tool["name"] for tool in response.json()["tools"]]
     assert "getMoreContext" not in tool_names
     assert "planning.generate_architecture" in tool_names
-    assert "aws.apply_terraform" not in tool_names
+    assert "aws.apply_terraform" in tool_names
 
 
 def test_invalid_provider_from_llm_is_rejected():
