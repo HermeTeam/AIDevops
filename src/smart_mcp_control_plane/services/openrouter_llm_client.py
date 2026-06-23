@@ -29,12 +29,17 @@ class OpenRouterLLMClient:
         session_id: str,
         context_request_id: str,
         task_description: str,
+        available_providers: list[dict[str, object]],
         available_tools: list[Tool],
     ) -> LLMToolContextResponse:
         if not self.settings.openrouter_api_key.strip():
             raise llm_unavailable("OpenRouter API key is not configured.")
 
-        prompt = build_tool_context_prompt(task_description=task_description, available_tools=available_tools)
+        prompt = build_tool_context_prompt(
+            task_description=task_description,
+            available_providers=available_providers,
+            available_tools=available_tools,
+        )
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": [

@@ -163,7 +163,9 @@ LLM должна возвращать JSON по schema:
 {
   "intent": "architecture_planning|security_review|cost_estimate|cloud_inventory|...",
   "workload_type": "saas_web_app|ai_backend|media_upload_app|...",
-  "cloud_provider": "aws|azure|gcp|...",
+  "cloud_provider": "one of runtime-available provider ids from allmcps/",
+  "provider_confidence": 0.91,
+  "provider_reasoning_summary": "Why this provider best matches the request.",
   "risk_mode": "plan_only|read_only|review_first",
   "budget_limit_monthly": 300,
   "selected_tool_names": ["iac.generate_terraform", "cost.estimate_monthly"],
@@ -183,10 +185,11 @@ LLM должна возвращать JSON по schema:
 
 Pipeline:
 
-1. Получить `available_tools` из Tool Registry.
-2. Отправить в LLM `task_description + available_tools`.
+1. Получить `available_providers` из runtime catalog (`allmcps/`) и `available_tools` из Tool Registry.
+2. Отправить в LLM `task_description + available_providers + available_tools`.
 3. Провалидировать JSON ответ schema.
-4. Сматчить `selected_tool_names` с реальными tool’ами registry.
+4. Проверить, что `cloud_provider` принадлежит runtime-списку доступных providers.
+5. Сматчить `selected_tool_names` с реальными tool’ами registry.
 5. Прогнать каждый tool через `PolicyEngine`.
 6. Применить `SmartToolRouter` (max visible, mandatory categories).
 7. Создать `ToolCapsule` с:
