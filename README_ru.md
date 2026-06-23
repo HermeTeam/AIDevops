@@ -58,9 +58,9 @@ pip install -e .[dev]
 uvicorn smart_mcp_control_plane.main:app --reload
 ```
 
-API будет доступен на `http://127.0.0.1:8000`.
+API будет доступен на `http://127.0.0.1:62776`.
 
-OpenAPI: `http://127.0.0.1:8000/docs`
+OpenAPI: `http://127.0.0.1:62776/docs`
 
 ## Тесты
 
@@ -98,7 +98,7 @@ SMART_MCP_RUN_INSPECTOR_TESTS=1 pytest -m inspector
 Запуск Inspector из терминала:
 
 ```bash
-npx @modelcontextprotocol/inspector python3 tests/fixtures/smart_mcp_inspector_stdio_server.py
+npx @modelcontextprotocol/inspector .venv/bin/python3 tests/fixtures/smart_mcp_inspector_stdio_server.py
 ```
 
 После запуска откройте UI Inspector в браузере.
@@ -157,7 +157,7 @@ npx @modelcontextprotocol/inspector python3 tests/fixtures/smart_mcp_inspector_s
 - публикует SmartMCP tools через стандартный MCP `stdio` transport;
 - дополнительно отдаёт служебные tools `mcp.list_servers`, `mcp.connect_server`, `mcp.list_connected_tools`.
 
-> Важно: это dev/test adapter для локального подключения. В репозитории пока нет отдельного production-ready Streamable HTTP MCP endpoint для внешних клиентов, поэтому для Claude Code, Codex, OpenCode и KiloCode используйте именно `stdio`.
+> Важно: в репозитории теперь есть MCP HTTP endpoint на `POST /mcp` и `DELETE /mcp` для завершения сессии. Локальный `stdio` adapter остаётся самым надёжным fallback-вариантом для разработки и для клиентов, которым нужен полноценный `GET /mcp` + SSE streamable transport, не входящий в текущую Phase 1 реализацию.
 
 ### Общие prerequisites
 
@@ -281,6 +281,214 @@ PYTHONPATH = "/512-2/Smart-MCP/src"
 - что путь к `tests/fixtures/smart_mcp_inspector_stdio_server.py` указан абсолютно;
 - что клиент действительно запустил `stdio` process, а не пытается интерпретировать MCP method как shell command.
 
+## MCP HTTP / Streamable Endpoint
+
+SmartMCP теперь публикует MCP-совместимый HTTP endpoint:
+
+- `POST /mcp`
+- `DELETE /mcp`
+
+Текущий scope:
+
+- поддерживается: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`, `completion/complete`, `resources/list`, `prompts/list`;
+- поддерживается lifecycle через `Mcp-Session-Id` + `DELETE /mcp` для завершения сессии;
+- пока не поддерживается: `GET /mcp` с SSE, server-initiated notifications, progress streaming.
+
+### Запуск backend
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e .[dev]
+uvicorn smart_mcp_control_plane.main:app --reload
+```
+
+Endpoint будет доступен по адресу:
+
+```text
+http://127.0.0.1:62776/mcp
+```
+
+### Claude Code через HTTP
+
+```json
+{
+  "mcpServers": {
+    "smartmcp": {
+      "type": "http",
+      "url": "http://127.0.0.1:62776/mcp"
+    }
+  }
+}
+```
+
+### Codex через HTTP
+
+```toml
+[mcp_servers.smartmcp]
+url = "http://127.0.0.1:62776/mcp"
+```
+
+### OpenCode
+
+Совместимость OpenCode с текущим POST-only MCP HTTP transport ещё требует проверки. Пока это не подтверждено, предпочтительно использовать `stdio`-конфигурацию из раздела выше.
+
+### KiloCode через HTTP
+
+```jsonc
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "mcp": {
+    "smartmcp": {
+      "type": "remote",
+      "url": "http://127.0.0.1:62776/mcp",
+      "enabled": true
+    }
+  }
+}
+```
+
+### MCP session flow
+
+SmartMCP теперь поддерживает два режима клиента:
+
+- **Mode A: динамический список MCP tools** — клиент повторно вызывает `tools/list` после `getMoreContext` и напрямую использует появившиеся tools из Tool Capsule.
+- **Mode B: fallback для статического registry клиента** — клиент не обновляет registry динамически и продолжает работу через `capsule.list_tools` и `capsule.call_tool`.
+
+Канонические имена bridge tools: `capsule.list_tools` и `capsule.call_tool`.
+Для совместимости со старыми client wrappers SmartMCP также принимает alias-имена `capsulelist_tools` и `capsulecall_tool` во входящих `tools/call` запросах.
+
+1. `POST /mcp` с методом `initialize`
+2. Прочитать `Mcp-Session-Id` из response headers
+3. `POST /mcp` с методом `notifications/initialized` и тем же `Mcp-Session-Id`
+4. `POST /mcp` с методом `tools/list`, чтобы получить session-control tools: `getMoreContext`, `capsule.list_tools`, `capsule.call_tool`
+5. Опционально вызвать `completion/complete` для `getMoreContext.context_request_id`
+6. `POST /mcp` с методом `tools/call` для `getMoreContext`
+   - этот вызов создаёт не только Tool Capsule, но и plan-only artifact bundle, поэтому `planning.generate_architecture`, `cost.estimate_monthly` и `security.review_plan` могут выполняться сразу, если они выбраны.
+7. В **Mode A** ещё раз вызвать `POST /mcp` с методом `tools/list`, чтобы получить выбранный набор tools
+8. В **Mode A** вызвать `POST /mcp` с методом `tools/call` для конкретного tool
+9. В **Mode B** пропустить второй `tools/list` и вместо этого вызвать `capsule.list_tools`, затем `capsule.call_tool`
+10. `DELETE /mcp` с тем же `Mcp-Session-Id`, чтобы завершить сессию
+
+### Примеры JSON-RPC вызовов
+
+Initialize:
+
+```bash
+curl -i -X POST "http://127.0.0.1:62776/mcp" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {}
+  }'
+```
+
+Если вызвать `capsule.list_tools` до `getMoreContext`, ответ останется `status: ok`, но явно вернёт:
+
+- `hasActiveCapsule: false`
+- `nextTool: "getMoreContext"`
+- `nextArguments.context_request_id`
+
+Это позволяет статическому MCP-клиенту продолжить flow без угадывания следующего шага.
+
+List tools after initialization:
+
+```bash
+curl -X POST "http://127.0.0.1:62776/mcp" \
+  -H "Content-Type: application/json" \
+  -H "Mcp-Session-Id: <session-id>" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "tools/list",
+    "params": {}
+  }'
+```
+
+Call `getMoreContext`:
+
+```bash
+curl -X POST "http://127.0.0.1:62776/mcp" \
+  -H "Content-Type: application/json" \
+  -H "Mcp-Session-Id: <session-id>" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "tools/call",
+    "params": {
+      "name": "getMoreContext",
+      "arguments": {
+        "context_request_id": "<context-request-id>",
+        "task_description": "Plan a FastAPI SaaS app on AWS under 300 USD per month."
+      }
+    }
+  }'
+```
+
+### Smoke test MCP-клиента (`smartmcp-http`)
+
+Этот smoke test проверяет реальный MCP client flow, а не только raw `curl`-протокол.
+
+Рекомендуемая конфигурация на время проверки:
+
+- выключить локальный stdio-сервер `smartmcp`;
+- оставить включённым только remote `smartmcp-http`;
+- после рестарта backend обязательно сделать reload MCP servers в клиенте.
+
+Пример минимального `.kilo/kilo.json`:
+
+```jsonc
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "mcp": {
+    "smartmcp-http": {
+      "type": "remote",
+      "url": "http://127.0.0.1:62776/mcp",
+      "enabled": true
+    }
+  }
+}
+```
+
+Порядок проверки:
+
+1. Перезапустить backend, если менялись `.env.docker` или `docker-compose.yml`.
+2. Reload MCP servers в клиенте.
+3. Вызвать `smartmcp-http_getMoreContext` с осмысленным task description.
+4. Убедиться, что ответ содержит:
+   - `status: ok`
+   - `policy_decision: allowed`
+   - `artifactId`
+   - `selectedToolNames` с `planning.generate_architecture`, `cost.estimate_monthly`, `security.review_plan`, `iac.generate_terraform`
+   - `hiddenToolNames` с `aws.apply_terraform` и `aws.delete_resource`
+5. Выбрать подходящий client flow:
+   - **Mode A: dynamic tools** — повторно вызвать `tools/list` и затем напрямую вызывать tools из Tool Capsule.
+   - **Mode B: static registry** — вызвать `capsule.list_tools`, затем выполнить нужный tool через `capsule.call_tool`.
+
+В Mode B, если `capsule.list_tools` вызван слишком рано, используйте поля `nextTool` и `nextArguments` из ответа напрямую.
+
+Пример payload для fallback-вызова в Mode B:
+
+```json
+{
+  "name": "capsule.call_tool",
+  "arguments": {
+    "tool_name": "planning.generate_architecture",
+    "arguments": {}
+  }
+}
+```
+
+Terminate session:
+
+```bash
+curl -X DELETE "http://127.0.0.1:62776/mcp" \
+  -H "Mcp-Session-Id: <session-id>"
+```
+
 Frontend checks:
 
 ```bash
@@ -295,6 +503,8 @@ npm run build
 
 - `POST /api/cloud-accounts/aws/connect`
 - `POST /api/control-plane/plan`
+- `POST /mcp`
+- `DELETE /mcp`
 - `GET /mcp/tools/list/{capsule_id}`
 - `POST /mcp/tools/call/{capsule_id}`
 - `GET /api/tool-capsules/{capsule_id}`
@@ -317,7 +527,7 @@ SMART_MCP_USE_MONGODB=true docker compose --profile all up -d
 
 After start:
 - Frontend: `http://localhost:3000`
-- OpenAPI docs: `http://localhost:8000/docs` (exposed by nginx)
+- OpenAPI docs: `http://localhost:62776/docs`
 
 ## Docker (development)
 
@@ -325,7 +535,7 @@ After start:
 docker compose -f docker-compose.dev.yml --profile all up -d
 ```
 
-Dev ports: frontend `:3000`, backend `:8000`, mongo `:27017`.
+Dev ports: frontend `:3000`, backend `:62776`, mongo `:27017`.
 
 ## Ограничения текущей реализации
 

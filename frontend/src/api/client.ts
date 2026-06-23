@@ -11,7 +11,7 @@ import type {
   ToolOutput,
 } from "./types";
 
-const API_BASE_URL = import.meta.env.VITE_SMART_MCP_API_BASE_URL ?? "http://127.0.0.1:8000";
+const API_BASE_URL = import.meta.env.VITE_SMART_MCP_API_BASE_URL ?? "http://127.0.0.1:62776";
 
 export class SmartMcpApiError extends Error {
   constructor(

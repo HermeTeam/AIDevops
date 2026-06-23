@@ -43,9 +43,27 @@ class Settings(BaseSettings):
     llm_max_tokens: int = Field(default=1200, ge=128, le=8000)
     llm_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
     llm_request_logging_enabled: bool = True
-    mcp_catalog_path: str = "./allmcps"
-    mcp_enabled_providers: str = "aws,digital-ocean"
+    mcp_catalog_path: str = "/app/allmcps"
+    mcp_enabled_providers: str = "all"
+    mcp_auto_connect_servers: bool = False
+    mcp_fail_on_missing_catalog: bool = True
     mcp_server_timeout_seconds: int = Field(default=30, ge=5, le=120)
+    mcp_strict_init: bool = True
+    mcp_session_ttl_minutes: int = Field(default=60, ge=5, le=1440)
+    mcp_idle_ttl_minutes: int = Field(default=30, ge=1, le=1440)
+    mcp_http_max_body_bytes: int = Field(default=1_048_576, ge=1024, le=16_777_216)
+    dynamic_tool_access_enabled: bool = True
+    dangerous_tools_visible_with_gates: bool = True
+    tool_confirmation_ttl_minutes: int = Field(default=10, ge=1, le=120)
+    tool_confirmation_require_phrase_for_l4_l5: bool = True
+    agent_confirmation_enabled: bool = False
+    agent_confirmation_max_default_risk: str = "L2"
+    approval_required_for_l5: bool = True
+    dynamic_tool_discovery_enabled: bool = True
+    dynamic_tool_discovery_max_servers: int = Field(default=5, ge=1, le=50)
+    dynamic_tool_discovery_timeout_seconds: int = Field(default=10, ge=1, le=120)
+    dynamic_tool_discovery_cache_ttl_seconds: int = Field(default=300, ge=30, le=3600)
+    dynamic_tool_discovery_include_mutating_tools: bool = True
 
 
 settings = Settings()

@@ -6,8 +6,10 @@ services:
     image: smart-mcp-backend:latest
     container_name: smart-mcp-backend
     restart: unless-stopped
+    env_file:
+      - .env.docker
     ports:
-      - "${SMART_MCP_BACKEND_PORT:-8000}:8000"
+      - "${SMART_MCP_BACKEND_PORT:-62776}:8000"
     environment:
       SMART_MCP_APP_NAME: "Smart MCP Cloud Control Plane"
       SMART_MCP_POLICY_MODE: "${SMART_MCP_POLICY_MODE:-plan_only}"
