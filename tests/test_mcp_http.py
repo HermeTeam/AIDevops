@@ -22,6 +22,7 @@ SESSION_CONTROL_TOOL_NAMES = [
     "capsule__list_tool",
     "capsule.call_tool",
     "capsulecall_tool",
+    "smartmcp.confirm_tool_call",
 ]
 
 

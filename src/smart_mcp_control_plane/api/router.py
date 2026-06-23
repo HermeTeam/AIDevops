@@ -30,6 +30,9 @@ from smart_mcp_control_plane.api.schemas import (
     ThreadUpdateRequest,
     ToolCallRequest,
     ToolCallResponse,
+    ToolConfirmationDecisionRequest,
+    ToolConfirmationListResponse,
+    ToolConfirmationResponse,
     ToolsListResponse,
 )
 from smart_mcp_control_plane.domain.conversation import (
@@ -39,10 +42,10 @@ from smart_mcp_control_plane.domain.conversation import (
     MessageContentPart,
     MessageRole,
 )
-from smart_mcp_control_plane.domain.models import McpServerConnectionState
+from smart_mcp_control_plane.domain.models import AuditEventType, ConfirmationActorType, McpServerConnectionState
 from smart_mcp_control_plane.services.bootstrap import AppState
 from smart_mcp_control_plane.services.errors import ServiceError, bad_request, not_found
-from smart_mcp_control_plane.services.tool_context_orchestrator import CAPSULE_CALL_TOOL, CAPSULE_LIST_TOOLS_TOOL, normalize_session_tool_name
+from smart_mcp_control_plane.services.tool_context_orchestrator import CAPSULE_CALL_TOOL, CAPSULE_LIST_TOOLS_TOOL, CONFIRM_TOOL_CALL_TOOL, normalize_session_tool_name
 
 
 def create_router(app_state: AppState) -> APIRouter:
@@ -236,6 +239,16 @@ def create_router(app_state: AppState) -> APIRouter:
                     capsule_id=profile.current_capsule_id,
                     llm_usage=None,
                 )
+            if normalized_tool_name == CONFIRM_TOOL_CALL_TOOL["name"]:
+                result = tool_context_orchestrator.confirm_tool_call(session_id=session_id, arguments=payload.arguments)
+                profile = service.store.session_profiles[session_id]
+                return SessionToolCallResponse(
+                    result=result,
+                    state=profile.status.value,
+                    context_request_id=profile.current_context_request_id,
+                    capsule_id=profile.current_capsule_id,
+                    llm_usage=None,
+                )
             result = tool_context_orchestrator.call_session_tool(
                 session_id=session_id,
                 tool_name=normalized_tool_name,
@@ -271,6 +284,57 @@ def create_router(app_state: AppState) -> APIRouter:
     @router.get("/api/audit-events", response_model=AuditListResponse, tags=["audit"])
     def list_audit_events() -> AuditListResponse:
         return AuditListResponse(items=service.list_audit_events())
+
+    @router.get("/api/tool-confirmations", response_model=ToolConfirmationListResponse, tags=["tool-confirmations"])
+    def list_tool_confirmations() -> ToolConfirmationListResponse:
+        return ToolConfirmationListResponse(items=list(service.store.tool_confirmations.values()))
+
+    @router.get("/api/tool-confirmations/{confirmation_id}", response_model=ToolConfirmationResponse, tags=["tool-confirmations"])
+    def get_tool_confirmation(confirmation_id: str) -> ToolConfirmationResponse:
+        confirmation = service.store.tool_confirmations.get(confirmation_id)
+        if confirmation is None:
+            raise not_found("confirmation_not_found", "Tool confirmation request was not found.").to_http_exception()
+        return ToolConfirmationResponse(confirmation=confirmation)
+
+    @router.post("/api/tool-confirmations/{confirmation_id}/confirm", response_model=ToolConfirmationResponse, tags=["tool-confirmations"])
+    def confirm_tool_confirmation(confirmation_id: str, payload: ToolConfirmationDecisionRequest) -> ToolConfirmationResponse:
+        try:
+            confirmation = service.tool_confirmation_service.confirm(
+                confirmation_id=confirmation_id,
+                actor_type=ConfirmationActorType(payload.actor_type),
+                actor_id=payload.actor_id,
+            )
+            service.record_audit(
+                event_type=AuditEventType.tool_confirmation_confirmed,
+                summary="Confirmed pending dangerous tool call through REST API.",
+                capsule_id=confirmation.capsule_id,
+                data={"confirmationId": confirmation.id, "toolName": confirmation.tool_name, "status": confirmation.status.value},
+            )
+            return ToolConfirmationResponse(confirmation=confirmation)
+        except ValueError as exc:
+            raise bad_request("invalid_actor_type", "actor_type must be user or agent.").to_http_exception() from exc
+        except ServiceError as exc:
+            raise exc.to_http_exception() from exc
+
+    @router.post("/api/tool-confirmations/{confirmation_id}/reject", response_model=ToolConfirmationResponse, tags=["tool-confirmations"])
+    def reject_tool_confirmation(confirmation_id: str, payload: ToolConfirmationDecisionRequest) -> ToolConfirmationResponse:
+        try:
+            confirmation = service.tool_confirmation_service.reject(
+                confirmation_id=confirmation_id,
+                actor_type=ConfirmationActorType(payload.actor_type),
+                actor_id=payload.actor_id,
+            )
+            service.record_audit(
+                event_type=AuditEventType.tool_confirmation_rejected,
+                summary="Rejected pending dangerous tool call through REST API.",
+                capsule_id=confirmation.capsule_id,
+                data={"confirmationId": confirmation.id, "toolName": confirmation.tool_name, "status": confirmation.status.value},
+            )
+            return ToolConfirmationResponse(confirmation=confirmation)
+        except ValueError as exc:
+            raise bad_request("invalid_actor_type", "actor_type must be user or agent.").to_http_exception() from exc
+        except ServiceError as exc:
+            raise exc.to_http_exception() from exc
 
     @router.get("/api/billing/summary", response_model=BillingResponse, tags=["billing"])
     def billing_summary() -> BillingResponse:

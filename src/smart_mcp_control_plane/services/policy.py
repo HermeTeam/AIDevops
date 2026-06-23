@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from smart_mcp_control_plane.config import settings
 from smart_mcp_control_plane.domain.models import (
     PolicyDecision,
     PolicyDecisionType,
@@ -22,15 +23,6 @@ class PolicyEngine:
                 risk_level=tool.risk_level,
             )
 
-        if tool.mutability == ToolMutability.mutate:
-            return PolicyDecision(
-                tool_id=tool.id,
-                decision=PolicyDecisionType.hidden,
-                reason_code="dangerous_tool_hidden",
-                human_reason="Mutating tool скрыт по умолчанию в plan-only модели.",
-                risk_level=tool.risk_level,
-            )
-
         if workspace.policy_mode == PolicyMode.read_only and tool.mutability != ToolMutability.read:
             return PolicyDecision(
                 tool_id=tool.id,
@@ -40,12 +32,21 @@ class PolicyEngine:
                 risk_level=tool.risk_level,
             )
 
-        if tool.risk_level in {ToolRiskLevel.l4, ToolRiskLevel.l5}:
+        if tool.risk_level == ToolRiskLevel.l5 and settings.approval_required_for_l5:
             return PolicyDecision(
                 tool_id=tool.id,
-                decision=PolicyDecisionType.hidden,
-                reason_code="risk_too_high",
-                human_reason="Инструмент скрыт из-за высокого риска для MVP.",
+                decision=PolicyDecisionType.approval_required,
+                reason_code="approval_required_for_l5_tool",
+                human_reason="Инструмент L5 требует governance approval перед выполнением.",
+                risk_level=tool.risk_level,
+            )
+
+        if tool.mutability == ToolMutability.mutate or tool.risk_level in {ToolRiskLevel.l3, ToolRiskLevel.l4, ToolRiskLevel.l5}:
+            return PolicyDecision(
+                tool_id=tool.id,
+                decision=PolicyDecisionType.confirmation_required,
+                reason_code="confirmation_required_for_dangerous_tool",
+                human_reason="Инструмент меняет внешнее состояние и требует явного подтверждения перед выполнением.",
                 risk_level=tool.risk_level,
             )
 

@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 from smart_mcp_control_plane.domain.models import (
     Agent,
+    AgentConfirmationPolicy,
     ApprovalRequest,
     ArtifactBundle,
     AuditEvent,
@@ -15,6 +16,7 @@ from smart_mcp_control_plane.domain.models import (
     SessionProfile,
     Tool,
     ToolCapsule,
+    ToolConfirmationRequest,
     ToolContextRequest,
     User,
     Workspace,
@@ -38,3 +40,5 @@ class InMemoryStore:
     session_profiles: dict[str, SessionProfile] = field(default_factory=dict)
     tool_context_requests: dict[str, ToolContextRequest] = field(default_factory=dict)
     llm_interactions: dict[str, LLMInteraction] = field(default_factory=dict)
+    tool_confirmations: dict[str, ToolConfirmationRequest] = field(default_factory=dict)
+    agent_confirmation_policies: dict[str, AgentConfirmationPolicy] = field(default_factory=dict)
