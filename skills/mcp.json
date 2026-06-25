@@ -1,0 +1,1 @@
+{"mcpServers":{"smartmcp":{"type":"streamable-http","url":"http://127.0.0.1:62776/mcp","disabled":false,"alwaysAllow":["getMoreContext","capsule_list_tools","capsulelist_tools","capsulecall_tool"]}}}
