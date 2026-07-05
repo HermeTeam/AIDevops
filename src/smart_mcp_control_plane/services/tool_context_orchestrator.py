@@ -346,7 +346,10 @@ class ToolContextOrchestrator:
                 "reasoningSummary": response.result.reasoning_summary,
             },
             evidence=["LLM suggestions were filtered by deterministic SmartMCP policy."],
-            warnings=[] if selected_tools else ["No tools were selected after policy filtering."],
+            warnings=(
+                (["OpenRouter unavailable; SmartMCP used static plan-only context classification."] if self.llm_client.provider != response.provider else [])
+                + ([] if selected_tools else ["No tools were selected after policy filtering."])
+            ),
             policy_decision=PolicyDecisionType.allowed,
             audit_event_id=audit_event.id,
         )

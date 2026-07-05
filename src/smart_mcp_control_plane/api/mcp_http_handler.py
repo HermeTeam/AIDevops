@@ -59,6 +59,63 @@ class McpHttpHandler:
         self._session_created_at: dict[str, Any] = {}
         self._session_last_active: dict[str, Any] = {}
 
+    @staticmethod
+    def _redact_value(value: Any) -> Any:
+        if isinstance(value, dict):
+            redacted: dict[str, Any] = {}
+            for key, nested in value.items():
+                key_lower = key.lower()
+                if any(token in key_lower for token in ("secret", "token", "password", "key", "credential", "authorization")):
+                    redacted[key] = "[REDACTED]"
+                else:
+                    redacted[key] = McpHttpHandler._redact_value(nested)
+            return redacted
+        if isinstance(value, list):
+            return [McpHttpHandler._redact_value(item) for item in value]
+        return value
+
+    @staticmethod
+    def _loggable_json(value: Any) -> Any:
+        try:
+            return McpHttpHandler._redact_value(value)
+        except Exception:
+            return "[UNSERIALIZABLE]"
+
+    def _log_request_received(self, *, method: str, request_id: Any, session_id: str | None, params: dict[str, Any]) -> None:
+        if not settings.request_logging_enabled:
+            return
+        logger.info(
+            "MCP request received: method=%s request_id=%s session_id=%s params=%s",
+            method,
+            request_id,
+            session_id,
+            self._loggable_json(params),
+        )
+
+    def _log_request_result(self, *, method: str, request_id: Any, session_id: str | None, result: dict[str, Any] | None, status_code: int) -> None:
+        if not settings.request_logging_enabled:
+            return
+        logger.info(
+            "MCP request completed: method=%s request_id=%s session_id=%s status_code=%s result=%s",
+            method,
+            request_id,
+            session_id,
+            status_code,
+            self._loggable_json(result),
+        )
+
+    def _log_request_error(self, *, method: str, request_id: Any, session_id: str | None, status_code: int, error: dict[str, Any]) -> None:
+        if not settings.request_logging_enabled:
+            return
+        logger.warning(
+            "MCP request failed: method=%s request_id=%s session_id=%s status_code=%s error=%s",
+            method,
+            request_id,
+            session_id,
+            status_code,
+            self._loggable_json(error),
+        )
+
     async def handle_post(self, body: dict[str, Any], headers: dict[str, str]) -> tuple[int, dict[str, Any] | None, dict[str, str]]:
         content_type = headers.get("content-type", "")
         if not content_type.lower().startswith("application/json"):
@@ -77,30 +134,43 @@ class McpHttpHandler:
         if not isinstance(params, dict):
             return 400, self._jsonrpc_error(request_id, -32602, "Invalid params. Expected an object."), {}
 
+        session_id = self._extract_session_id(headers)
+        self._log_request_received(method=method, request_id=request_id, session_id=session_id, params=params)
+
         if method == "initialize":
             result, response_headers = self._handle_initialize()
-            return 200, self._jsonrpc_result(request_id, result), response_headers
+            payload = self._jsonrpc_result(request_id, result)
+            self._log_request_result(method=method, request_id=request_id, session_id=session_id, result=payload, status_code=200)
+            return 200, payload, response_headers
 
         if method == "ping":
-            return 200, self._jsonrpc_result(request_id, {}), {}
+            payload = self._jsonrpc_result(request_id, {})
+            self._log_request_result(method=method, request_id=request_id, session_id=session_id, result=payload, status_code=200)
+            return 200, payload, {}
 
-        session_id = self._extract_session_id(headers)
         if not session_id:
-            return 400, self._jsonrpc_error(request_id, -32600, "Mcp-Session-Id header is required."), {}
+            error = self._jsonrpc_error(request_id, -32600, "Mcp-Session-Id header is required.")
+            self._log_request_error(method=method, request_id=request_id, session_id=session_id, status_code=400, error=error)
+            return 400, error, {}
 
         if not self._session_exists(session_id):
             if method == "tools/call" and params.get("name") == "getMoreContext":
                 self._recover_stale_session(session_id)
             else:
-                return 404, self._jsonrpc_error(request_id, -32004, "Session not found."), {}
+                error = self._jsonrpc_error(request_id, -32004, "Session not found.")
+                self._log_request_error(method=method, request_id=request_id, session_id=session_id, status_code=404, error=error)
+                return 404, error, {}
 
         if method == "notifications/initialized":
             self._initialized_sessions.add(session_id)
             self._session_last_active[session_id] = utc_now()
+            self._log_request_result(method=method, request_id=request_id, session_id=session_id, result=None, status_code=202)
             return 202, None, {}
 
         if self.strict_init and session_id not in self._initialized_sessions:
-            return 400, self._jsonrpc_error(request_id, -32600, "Session not initialized. Send notifications/initialized first."), {}
+            error = self._jsonrpc_error(request_id, -32600, "Session not initialized. Send notifications/initialized first.")
+            self._log_request_error(method=method, request_id=request_id, session_id=session_id, status_code=400, error=error)
+            return 400, error, {}
 
         lock = self._get_session_lock(session_id)
         async with lock:
@@ -117,16 +187,26 @@ class McpHttpHandler:
                 elif method == "prompts/list":
                     result = {"prompts": []}
                 else:
-                    return 200, self._jsonrpc_error(request_id, -32601, f"Method '{method}' not found."), {}
+                    error = self._jsonrpc_error(request_id, -32601, f"Method '{method}' not found.")
+                    self._log_request_error(method=method, request_id=request_id, session_id=session_id, status_code=200, error=error)
+                    return 200, error, {}
             except ServiceError as exc:
                 if exc.status_code == 404 and exc.reason_code in {"capsule_not_found", "tool_context_required"}:
-                    return 404, self._jsonrpc_error(request_id, -32004, exc.message, {"reasonCode": exc.reason_code}), {}
+                    error = self._jsonrpc_error(request_id, -32004, exc.message, {"reasonCode": exc.reason_code})
+                    self._log_request_error(method=method, request_id=request_id, session_id=session_id, status_code=404, error=error)
+                    return 404, error, {}
                 code, message = self._service_error_to_jsonrpc(exc)
-                return 200, self._jsonrpc_error(request_id, code, message, {"reasonCode": exc.reason_code}), {}
+                error = self._jsonrpc_error(request_id, code, message, {"reasonCode": exc.reason_code})
+                self._log_request_error(method=method, request_id=request_id, session_id=session_id, status_code=200, error=error)
+                return 200, error, {}
             except Exception:
-                return 200, self._jsonrpc_error(request_id, -32603, "Internal error."), {}
+                error = self._jsonrpc_error(request_id, -32603, "Internal error.")
+                self._log_request_error(method=method, request_id=request_id, session_id=session_id, status_code=200, error=error)
+                return 200, error, {}
 
-        return 200, self._jsonrpc_result(request_id, result), {}
+        payload = self._jsonrpc_result(request_id, result)
+        self._log_request_result(method=method, request_id=request_id, session_id=session_id, result=payload, status_code=200)
+        return 200, payload, {}
 
     async def handle_delete(self, headers: dict[str, str]) -> tuple[int, dict[str, str]]:
         session_id = self._extract_session_id(headers)

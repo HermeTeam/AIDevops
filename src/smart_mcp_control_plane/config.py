@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = Field(default=30, ge=1, le=120)
     llm_max_tokens: int = Field(default=1200, ge=128, le=8000)
     llm_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
+    request_logging_enabled: bool = True
     llm_request_logging_enabled: bool = True
     mcp_catalog_path: str = "/app/allmcps"
     mcp_enabled_providers: str = "all"
