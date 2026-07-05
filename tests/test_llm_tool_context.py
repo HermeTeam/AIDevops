@@ -210,6 +210,31 @@ def test_get_more_context_requests_user_approval_before_exposing_dangerous_tools
     assert payload["result"]["data"]["nextArguments"]["dangerous_tools_user_response"]
 
 
+def test_missing_dangerous_provider_tool_returns_explicit_gap():
+    app_state = build_app_state(llm_client=DangerousToolLLMClient())
+    with TestClient(create_app(app_state=app_state)) as client:
+        start = client.get("/mcp/sessions/session-dangerous-gap/tools/list").json()
+        response = client.post(
+            "/mcp/sessions/session-dangerous-gap/tools/call",
+            json={
+                "tool_name": "getMoreContext",
+                "arguments": {
+                    "context_request_id": start["context_request_id"],
+                    "task_description": "Create a DigitalOcean Droplet.",
+                },
+            },
+        )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["state"] == "awaiting_context"
+    assert payload["capsule_id"] is None
+    assert payload["result"]["status"] == "dangerous_tool_gap"
+    assert payload["result"]["data"]["cloudProvider"] == "digital-ocean"
+    assert payload["result"]["data"]["missingProviderToolGap"] is True
+    assert payload["result"]["data"]["requestedToolNames"] == ["digitalocean.droplets.create"]
+
+
 def test_positive_llm_verified_user_approval_exposes_dangerous_tool_as_gated():
     app_state = build_app_state(llm_client=DangerousToolLLMClient())
     _add_digitalocean_create_tool(app_state)

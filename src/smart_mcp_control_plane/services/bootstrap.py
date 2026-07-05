@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 
 from smart_mcp_control_plane.config import settings
 from smart_mcp_control_plane.domain.models import (
@@ -29,6 +30,8 @@ from smart_mcp_control_plane.services.streaming import StreamingChatService
 from smart_mcp_control_plane.services.tool_context_orchestrator import ToolContextOrchestrator
 from smart_mcp_control_plane.services.catalog_loader import get_catalog_root, load_catalog
 from smart_mcp_control_plane.services.server_manager import ServerManager
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -172,7 +175,13 @@ def build_app_state(llm_client: LLMClient | None = None) -> AppState:
         enabled_providers = [p.strip() for p in settings.mcp_enabled_providers.split(",") if p.strip()]
     if settings.mcp_fail_on_missing_catalog and not enabled_providers:
         raise RuntimeError(f"No MCP provider catalogs were found under {get_catalog_root()}.")
+    if not settings.mcp_auto_connect_servers:
+        logger.warning(
+            "MCP auto-connect is disabled; SmartMCP will expose only seeded/local tools until servers are connected manually: enabled_providers=%s",
+            enabled_providers,
+        )
     provider_catalog_service = ProviderCatalogService(enabled_provider_ids=enabled_providers)
+    discovered_tool_count = 0
     for provider in enabled_providers:
         catalog_servers = load_catalog(provider=provider)
         for mcp_server in catalog_servers:
@@ -182,6 +191,16 @@ def build_app_state(llm_client: LLMClient | None = None) -> AppState:
                 discovered = server_manager.discover_tools(mcp_server)
                 for tool in discovered:
                     store.tool_registry[tool.id] = tool
+                discovered_tool_count += len(discovered)
+    logger.info(
+        "Initialized MCP provider catalogs: enabled_providers=%s catalog_servers=%s auto_connect=%s discovered_tools=%s seeded_tools=%s total_registry_tools=%s",
+        enabled_providers,
+        len(store.mcp_servers),
+        settings.mcp_auto_connect_servers,
+        discovered_tool_count,
+        len(_seed_tools()),
+        len(store.tool_registry),
+    )
 
     available_provider_ids = provider_catalog_service.available_provider_ids()
     default_provider_id = provider_catalog_service.default_provider_id()

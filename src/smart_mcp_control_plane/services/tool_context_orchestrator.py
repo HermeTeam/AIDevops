@@ -296,6 +296,24 @@ class ToolContextOrchestrator:
             cloud_provider=intent.cloud_provider,
             task_description=task_description,
         )
+        if response.result.dangerous_tool_access_required and not dangerous_tools:
+            requested_names = response.result.requested_dangerous_tool_names or ["<unknown dangerous tool>"]
+            logger.warning(
+                "Dangerous tool requested by LLM is unavailable in registry: session_id=%s context_request_id=%s cloud_provider=%s requested_tool_names=%s registry_tools=%s",
+                session_id,
+                context_request_id,
+                intent.cloud_provider,
+                requested_names,
+                sorted(tool.name for tool in self.store.tool_registry.values()),
+            )
+            output = self._dangerous_tool_gap_output(
+                profile=profile,
+                request=request,
+                task_description=task_description,
+                requested_tool_names=requested_names,
+                cloud_provider=intent.cloud_provider,
+            )
+            return output, profile, request, response.usage.model_dump(mode="json")
         if response.result.dangerous_tool_access_required and dangerous_tools:
             dangerous_tool_names = [tool.name for tool in dangerous_tools]
             if not (dangerous_tools_user_response or "").strip():
@@ -809,6 +827,50 @@ class ToolContextOrchestrator:
             },
             evidence=["A separate LLM verification classified the response as not approved."],
             warnings=["SmartMCP kept the capsule closed to mutate/high-risk tools."],
+            policy_decision=PolicyDecisionType.blocked,
+            audit_event_id=audit_event.id,
+        )
+
+    def _dangerous_tool_gap_output(
+        self,
+        *,
+        profile: SessionProfile,
+        request: ToolContextRequest,
+        task_description: str,
+        requested_tool_names: list[str],
+        cloud_provider: str,
+    ) -> ToolOutput:
+        profile.status = SessionToolContextStatus.awaiting_context
+        profile.current_capsule_id = None
+        profile.updated_at = utc_now()
+        request.status = ToolContextRequestStatus.awaiting_context
+        request.capsule_id = None
+        audit_event = self.control_plane.record_audit(
+            AuditEventType.policy_evaluated,
+            summary="Blocked dangerous tool exposure because the requested provider tool is not registered.",
+            data={
+                "contextRequestId": request.id,
+                "cloudProvider": cloud_provider,
+                "requestedToolNames": requested_tool_names,
+            },
+            reason_code="dangerous_tool_not_registered",
+        )
+        return ToolOutput(
+            status="dangerous_tool_gap",
+            summary="SmartMCP could not expose the requested dangerous provider tool because it is not registered in the current tool registry.",
+            data={
+                "contextRequestId": request.id,
+                "cloudProvider": cloud_provider,
+                "requestedToolNames": requested_tool_names,
+                "missingProviderToolGap": True,
+                "nextTool": GET_MORE_CONTEXT_TOOL["name"],
+                "nextArguments": {
+                    "context_request_id": request.id,
+                    "task_description": task_description,
+                },
+            },
+            evidence=["LLM requested a dangerous provider tool name that did not match any registered Tool entry."],
+            warnings=["Direct provider execution remains unavailable until the corresponding provider tool is discovered and registered."],
             policy_decision=PolicyDecisionType.blocked,
             audit_event_id=audit_event.id,
         )
