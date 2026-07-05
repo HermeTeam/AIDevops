@@ -19,3 +19,4 @@ frontend/dist/
 frontend/.vite/
 frontend/node_modules/.tmp/
 src/smart_mcp_control_plane.egg-info/
+mongo-data/
