@@ -55,7 +55,7 @@ services:
     environment:
       MONGO_INITDB_DATABASE: smart-mcp
     volumes:
-      - mongo-data:/data/db
+      - ./mongo-data:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
       interval: 10s
@@ -67,10 +67,6 @@ services:
     profiles:
       - mongodb
       - all
-
-volumes:
-  mongo-data:
-    driver: local
 
 networks:
   smart-mcp-dev:
