@@ -1,4 +1,6 @@
 import asyncio
+import logging
+import sys
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,7 +11,27 @@ from smart_mcp_control_plane.config import settings
 from smart_mcp_control_plane.services.bootstrap import AppState, build_app_state
 
 
+def configure_logging() -> None:
+    level_name = settings.log_level.upper()
+    level = getattr(logging, level_name, logging.INFO)
+    root_logger = logging.getLogger()
+    package_logger = logging.getLogger("smart_mcp_control_plane")
+
+    if not root_logger.handlers:
+        logging.basicConfig(
+            level=level,
+            format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+            stream=sys.stdout,
+        )
+    else:
+        root_logger.setLevel(level)
+
+    package_logger.setLevel(level)
+    package_logger.propagate = True
+
+
 def create_app(app_state: AppState | None = None) -> FastAPI:
+    configure_logging()
     app = FastAPI(title=settings.app_name, version="0.1.0")
     app.add_middleware(
         CORSMiddleware,

@@ -393,6 +393,9 @@ class McpHttpHandler:
                 session_id=session_id,
                 context_request_id=resolved_context_request_id,
                 task_description=task_description,
+                dangerous_tools_user_response=arguments.get("dangerous_tools_user_response")
+                if isinstance(arguments.get("dangerous_tools_user_response"), str)
+                else None,
             )
             return self._tool_output_to_mcp_result(result, llm_usage=usage)
 

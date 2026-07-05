@@ -6,10 +6,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 from smart_mcp_control_plane.config import settings
+from smart_mcp_control_plane.domain.models import PolicyMode, Tool, ToolMutability, ToolRiskLevel
 from smart_mcp_control_plane.main import create_app
 from smart_mcp_control_plane.services.bootstrap import build_app_state
 from smart_mcp_control_plane.services.errors import bad_request
-from smart_mcp_control_plane.services.llm_client import LLMToolContextResponse, LLMToolContextResult, LLMUsage
+from smart_mcp_control_plane.services.llm_client import (
+    LLMDangerousToolAccessResponse,
+    LLMDangerousToolAccessResult,
+    LLMToolContextResponse,
+    LLMToolContextResult,
+    LLMUsage,
+)
 
 
 SESSION_CONTROL_TOOL_NAMES = [
@@ -55,10 +62,67 @@ class FakeLLMClient:
             latency_ms=3,
         )
 
+    async def classify_dangerous_tool_access(self, *, session_id, context_request_id, task_description, requested_tool_names, user_response):
+        result = LLMDangerousToolAccessResult(
+            approved="approve" in user_response.lower() or "yes" in user_response.lower(),
+            confidence=0.92,
+            reasoning_summary="Fake verifier classified dangerous tool access approval.",
+        )
+        return LLMDangerousToolAccessResponse(
+            result=result,
+            raw_response=result.model_dump_json(),
+            request_prompt="fake access prompt",
+            usage=LLMUsage(input_tokens=3, output_tokens=4, total_tokens=7),
+            provider=self.provider,
+            model=self.model,
+            latency_ms=2,
+        )
+
 
 class InvalidLLMClient(FakeLLMClient):
     async def classify_tool_context(self, *, session_id, context_request_id, task_description, available_providers, available_tools):
         raise bad_request("llm_invalid_response", "LLM response was not valid tool context JSON.")
+
+
+class DangerousToolLLMClient(FakeLLMClient):
+    async def classify_tool_context(self, *, session_id, context_request_id, task_description, available_providers, available_tools):
+        result = LLMToolContextResult(
+            intent="architecture_planning",
+            workload_type="droplet",
+            cloud_provider="digital-ocean",
+            provider_confidence=0.96,
+            provider_reasoning_summary="The prompt explicitly targets DigitalOcean Droplets.",
+            selected_tool_names=["planning.generate_architecture", "digitalocean.droplets.create"],
+            dangerous_tool_access_required=True,
+            requested_dangerous_tool_names=["digitalocean.droplets.create"],
+            dangerous_tool_access_prompt="Do you approve exposing digitalocean.droplets.create for this session?",
+            confidence=0.93,
+            reasoning_summary="Creating a droplet requires a mutate tool.",
+        )
+        return LLMToolContextResponse(
+            result=result,
+            raw_response=result.model_dump_json(),
+            request_prompt="dangerous prompt",
+            usage=LLMUsage(input_tokens=13, output_tokens=17, total_tokens=30),
+            provider=self.provider,
+            model=self.model,
+            latency_ms=4,
+        )
+
+
+def _add_digitalocean_create_tool(app_state):
+    app_state.service.store.tool_registry["digitalocean.droplets.create"] = Tool(
+        id="digitalocean.droplets.create",
+        name="digitalocean.droplets.create",
+        description="Create a DigitalOcean Droplet.",
+        provider="digital-ocean",
+        category="droplets",
+        risk_level=ToolRiskLevel.l4,
+        required_permissions=["digitalocean:write"],
+        mutability=ToolMutability.mutate,
+        supported_modes=[PolicyMode.plan_only, PolicyMode.review_first],
+        tags=["digital-ocean", "droplet", "create", "dangerous"],
+    )
 
 
 @pytest.fixture
@@ -119,6 +183,60 @@ def test_get_more_context_creates_capsule_and_records_llm_interaction(llm_client
     assert "aws.apply_terraform" not in selected_names
     assert "aws.apply_terraform" not in hidden_names
     assert "aws.apply_terraform" in gated_names
+
+
+def test_get_more_context_requests_user_approval_before_exposing_dangerous_tools():
+    app_state = build_app_state(llm_client=DangerousToolLLMClient())
+    _add_digitalocean_create_tool(app_state)
+    with TestClient(create_app(app_state=app_state)) as client:
+        start = client.get("/mcp/sessions/session-dangerous-request/tools/list").json()
+        response = client.post(
+            "/mcp/sessions/session-dangerous-request/tools/call",
+            json={
+                "tool_name": "getMoreContext",
+                "arguments": {
+                    "context_request_id": start["context_request_id"],
+                    "task_description": "Create a DigitalOcean Droplet.",
+                },
+            },
+        )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["state"] == "awaiting_context"
+    assert payload["capsule_id"] is None
+    assert payload["result"]["status"] == "dangerous_tool_access_required"
+    assert payload["result"]["data"]["requestedToolNames"] == ["digitalocean.droplets.create"]
+    assert payload["result"]["data"]["nextArguments"]["dangerous_tools_user_response"]
+
+
+def test_positive_llm_verified_user_approval_exposes_dangerous_tool_as_gated():
+    app_state = build_app_state(llm_client=DangerousToolLLMClient())
+    _add_digitalocean_create_tool(app_state)
+    with TestClient(create_app(app_state=app_state)) as client:
+        start = client.get("/mcp/sessions/session-dangerous-approved/tools/list").json()
+        response = client.post(
+            "/mcp/sessions/session-dangerous-approved/tools/call",
+            json={
+                "tool_name": "getMoreContext",
+                "arguments": {
+                    "context_request_id": start["context_request_id"],
+                    "task_description": "Create a DigitalOcean Droplet.",
+                    "dangerous_tools_user_response": "Yes, I approve exposing digitalocean.droplets.create for this session.",
+                },
+            },
+        )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["state"] == "capsule_ready"
+    assert payload["capsule_id"]
+    assert payload["result"]["status"] == "ok"
+
+    capsule = app_state.service.store.capsules[payload["capsule_id"]]
+    gated_names = [gated.name for gated in capsule.gated_tools]
+    assert "digitalocean.droplets.create" in gated_names
+    assert len(app_state.service.store.llm_interactions) == 2
 
 
 def test_completed_context_list_returns_concrete_tools(llm_client):

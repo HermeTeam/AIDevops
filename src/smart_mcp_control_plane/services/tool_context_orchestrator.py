@@ -18,13 +18,15 @@ from smart_mcp_control_plane.domain.models import (
     ToolCapsuleSource,
     ToolContextRequest,
     ToolContextRequestStatus,
+    ToolMutability,
     ToolOutput,
+    ToolRiskLevel,
     utc_now,
 )
 from smart_mcp_control_plane.services.control_plane import ControlPlaneService
 from smart_mcp_control_plane.services.provider_catalog_service import ProviderCatalogService
 from smart_mcp_control_plane.services.errors import ServiceError, bad_request, forbidden, not_found
-from smart_mcp_control_plane.services.llm_client import LLMClient, LLMToolContextResponse, llm_unavailable
+from smart_mcp_control_plane.services.llm_client import LLMDangerousToolAccessResponse, LLMClient, LLMToolContextResponse, llm_unavailable
 from smart_mcp_control_plane.services.store import InMemoryStore
 
 logger = logging.getLogger(__name__)
@@ -44,6 +46,10 @@ GET_MORE_CONTEXT_TOOL = {
             "task_description": {
                 "type": "string",
                 "description": "Detailed description of the cloud infrastructure task.",
+            },
+            "dangerous_tools_user_response": {
+                "type": "string",
+                "description": "User's direct answer to SmartMCP's prompt asking whether to expose potentially unsafe tools.",
             },
         },
     },
@@ -222,6 +228,7 @@ class ToolContextOrchestrator:
         session_id: str,
         context_request_id: str,
         task_description: str,
+        dangerous_tools_user_response: str | None = None,
     ) -> tuple[ToolOutput, SessionProfile, ToolContextRequest, dict[str, Any]]:
         if not task_description.strip():
             raise bad_request("empty_task_description", "Task description must not be empty.")
@@ -280,8 +287,50 @@ class ToolContextOrchestrator:
             raise service_error from exc
 
         interaction = self._record_success_interaction(session_id=session_id, context_request_id=context_request_id, response=response)
+        profile.llm_interaction_ids.append(interaction.id)
         intent = self._intent_from_llm(response, fallback_intent=fallback_intent)
         candidate_tools = self._candidate_tools(response)
+        dangerous_tools = self._dangerous_tools_for_context(
+            response=response,
+            candidate_tools=candidate_tools,
+            cloud_provider=intent.cloud_provider,
+            task_description=task_description,
+        )
+        if response.result.dangerous_tool_access_required and dangerous_tools:
+            dangerous_tool_names = [tool.name for tool in dangerous_tools]
+            if not (dangerous_tools_user_response or "").strip():
+                output = self._dangerous_tool_access_required_output(
+                    profile=profile,
+                    request=request,
+                    task_description=task_description,
+                    requested_tool_names=dangerous_tool_names,
+                    prompt=response.result.dangerous_tool_access_prompt,
+                )
+                return output, profile, request, response.usage.model_dump(mode="json")
+
+            access_response = await self.llm_client.classify_dangerous_tool_access(
+                session_id=session_id,
+                context_request_id=context_request_id,
+                task_description=task_description,
+                requested_tool_names=dangerous_tool_names,
+                user_response=dangerous_tools_user_response or "",
+            )
+            access_interaction = self._record_dangerous_access_interaction(
+                session_id=session_id,
+                context_request_id=context_request_id,
+                response=access_response,
+            )
+            profile.llm_interaction_ids.append(access_interaction.id)
+            if not access_response.result.approved:
+                output = self._dangerous_tool_access_denied_output(
+                    profile=profile,
+                    request=request,
+                    task_description=task_description,
+                    requested_tool_names=dangerous_tool_names,
+                    access_response=access_response,
+                )
+                return output, profile, request, response.usage.model_dump(mode="json")
+            candidate_tools = self._merge_tools(candidate_tools, dangerous_tools)
         selected_tools, gated_tools, hidden_tools = self.control_plane.router.route(
             workspace=workspace,
             tools=candidate_tools,
@@ -314,7 +363,6 @@ class ToolContextOrchestrator:
         profile.current_capsule_id = capsule.id
         profile.llm_provider = response.provider
         profile.llm_model = response.model
-        profile.llm_interaction_ids.append(interaction.id)
         profile.updated_at = utc_now()
         usage = response.usage.model_dump(mode="json")
         self.control_plane.record_audit(
@@ -349,6 +397,7 @@ class ToolContextOrchestrator:
             warnings=(
                 (["OpenRouter unavailable; SmartMCP used static plan-only context classification."] if self.llm_client.provider != response.provider else [])
                 + ([] if selected_tools else ["No tools were selected after policy filtering."])
+                + (["Potentially unsafe tools were exposed only after LLM-verified explicit user approval."] if dangerous_tools_user_response and dangerous_tools else [])
             ),
             policy_decision=PolicyDecisionType.allowed,
             audit_event_id=audit_event.id,
@@ -554,6 +603,30 @@ class ToolContextOrchestrator:
         self.store.llm_interactions[interaction.id] = interaction
         return interaction
 
+    def _record_dangerous_access_interaction(
+        self,
+        *,
+        session_id: str,
+        context_request_id: str,
+        response: LLMDangerousToolAccessResponse,
+    ) -> LLMInteraction:
+        interaction = LLMInteraction(
+            session_id=session_id,
+            context_request_id=context_request_id,
+            provider=response.provider,
+            model=response.model,
+            request_prompt=response.request_prompt,
+            response_text=response.raw_response,
+            parsed_response=response.result.model_dump(mode="json"),
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
+            total_tokens=response.usage.total_tokens,
+            latency_ms=response.latency_ms,
+            status=LLMInteractionStatus.ok,
+        )
+        self.store.llm_interactions[interaction.id] = interaction
+        return interaction
+
     def _record_failed_interaction(self, *, session_id: str, context_request_id: str, task_description: str, error_message: str) -> LLMInteraction:
         interaction = LLMInteraction(
             session_id=session_id,
@@ -605,6 +678,140 @@ class ToolContextOrchestrator:
                 if tool.provider in {"internal", provider_id} or provider_id in tool.tags
             ]
         return [registry_by_name[name] for name in selected_names]
+
+    @staticmethod
+    def _is_dangerous_tool(tool: Tool) -> bool:
+        return tool.mutability == ToolMutability.mutate or tool.risk_level in {ToolRiskLevel.l3, ToolRiskLevel.l4, ToolRiskLevel.l5}
+
+    def _dangerous_tools_for_context(
+        self,
+        *,
+        response: LLMToolContextResponse,
+        candidate_tools: list[Tool],
+        cloud_provider: str,
+        task_description: str,
+    ) -> list[Tool]:
+        registry_by_name = {tool.name: tool for tool in self.store.tool_registry.values()}
+        requested = [
+            registry_by_name[name]
+            for name in response.result.requested_dangerous_tool_names
+            if name in registry_by_name and self._is_dangerous_tool(registry_by_name[name])
+        ]
+        if requested:
+            return requested
+
+        dangerous_candidates = [tool for tool in candidate_tools if self._is_dangerous_tool(tool)]
+        if dangerous_candidates:
+            return dangerous_candidates
+
+        task_lower = task_description.lower()
+        mutation_tokens = {"apply", "create", "deploy", "update", "delete", "destroy", "droplet"}
+        if not any(token in task_lower for token in mutation_tokens):
+            return []
+        return [
+            tool
+            for tool in self.store.tool_registry.values()
+            if self._is_dangerous_tool(tool)
+            and (not cloud_provider or tool.provider == cloud_provider or cloud_provider in tool.tags)
+            and any(token in f"{tool.name} {tool.description} {' '.join(tool.tags)}".lower() for token in mutation_tokens)
+        ]
+
+    @staticmethod
+    def _merge_tools(first: list[Tool], second: list[Tool]) -> list[Tool]:
+        merged: dict[str, Tool] = {tool.id: tool for tool in first}
+        for tool in second:
+            merged[tool.id] = tool
+        return list(merged.values())
+
+    def _dangerous_tool_access_required_output(
+        self,
+        *,
+        profile: SessionProfile,
+        request: ToolContextRequest,
+        task_description: str,
+        requested_tool_names: list[str],
+        prompt: str,
+    ) -> ToolOutput:
+        profile.status = SessionToolContextStatus.awaiting_context
+        profile.current_capsule_id = None
+        profile.updated_at = utc_now()
+        request.status = ToolContextRequestStatus.awaiting_context
+        request.capsule_id = None
+        prompt_text = prompt or (
+            "This task needs access to potentially unsafe tools that can change external cloud resources. "
+            f"Reply explicitly that you approve exposing these tools: {', '.join(requested_tool_names)}."
+        )
+        audit_event = self.control_plane.record_audit(
+            AuditEventType.policy_evaluated,
+            summary="Requested explicit user approval before exposing dangerous tools.",
+            data={"contextRequestId": request.id, "requestedToolNames": requested_tool_names},
+            reason_code="dangerous_tool_access_requires_user_approval",
+        )
+        return ToolOutput(
+            status="dangerous_tool_access_required",
+            summary="Potentially unsafe tools require direct user approval before SmartMCP exposes them in the capsule.",
+            data={
+                "contextRequestId": request.id,
+                "requestedToolNames": requested_tool_names,
+                "approvalPrompt": prompt_text,
+                "nextTool": GET_MORE_CONTEXT_TOOL["name"],
+                "nextArguments": {
+                    "context_request_id": request.id,
+                    "task_description": task_description,
+                    "dangerous_tools_user_response": "<user's explicit approval or rejection>",
+                },
+            },
+            evidence=["SmartMCP does not expose mutate/high-risk tools until a separate LLM check verifies direct user approval."],
+            warnings=["Do not proceed with create/apply/delete tools unless the user explicitly approves this access."],
+            policy_decision=PolicyDecisionType.confirmation_required,
+            audit_event_id=audit_event.id,
+        )
+
+    def _dangerous_tool_access_denied_output(
+        self,
+        *,
+        profile: SessionProfile,
+        request: ToolContextRequest,
+        task_description: str,
+        requested_tool_names: list[str],
+        access_response: LLMDangerousToolAccessResponse,
+    ) -> ToolOutput:
+        profile.status = SessionToolContextStatus.awaiting_context
+        profile.current_capsule_id = None
+        profile.updated_at = utc_now()
+        request.status = ToolContextRequestStatus.awaiting_context
+        request.capsule_id = None
+        audit_event = self.control_plane.record_audit(
+            AuditEventType.policy_evaluated,
+            summary="Rejected dangerous tool exposure because user approval was not explicit.",
+            data={
+                "contextRequestId": request.id,
+                "requestedToolNames": requested_tool_names,
+                "approvalConfidence": access_response.result.confidence,
+                "reasoningSummary": access_response.result.reasoning_summary,
+            },
+            reason_code="dangerous_tool_access_not_approved",
+        )
+        return ToolOutput(
+            status="dangerous_tool_access_denied",
+            summary="The response was not a direct positive approval to expose potentially unsafe tools.",
+            data={
+                "contextRequestId": request.id,
+                "requestedToolNames": requested_tool_names,
+                "approvalConfidence": access_response.result.confidence,
+                "approvalReasoningSummary": access_response.result.reasoning_summary,
+                "nextTool": GET_MORE_CONTEXT_TOOL["name"],
+                "nextArguments": {
+                    "context_request_id": request.id,
+                    "task_description": task_description,
+                    "dangerous_tools_user_response": "<direct approval required>",
+                },
+            },
+            evidence=["A separate LLM verification classified the response as not approved."],
+            warnings=["SmartMCP kept the capsule closed to mutate/high-risk tools."],
+            policy_decision=PolicyDecisionType.blocked,
+            audit_event_id=audit_event.id,
+        )
 
     def _include_non_candidate_hidden_tools(self, candidate_tools: list[Tool], hidden_tools: list[HiddenTool]) -> list[HiddenTool]:
         hidden_ids = {hidden.tool_id for hidden in hidden_tools}
