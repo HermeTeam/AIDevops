@@ -16,6 +16,7 @@ services:
       SMART_MCP_WORKERS: "1"
       SMART_MCP_LOG_LEVEL: debug
       SMART_MCP_OPENROUTER_API_KEY: "${SMART_MCP_OPENROUTER_API_KEY:-}"
+      SMART_MCP_MCP_AUTO_CONNECT_SERVERS: "true"
     volumes:
       - ./src:/app/src:ro
     depends_on:
