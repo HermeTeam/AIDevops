@@ -30,23 +30,23 @@ services:
       retries: 3
       start_period: 8s
 
-  frontend:
-    build:
-      context: .
-      dockerfile: Dockerfile.frontend
-    ports:
-      - "3000:80"
-    depends_on:
-      backend:
-        condition: service_healthy
-    networks:
-      - smart-mcp-dev
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost/"]
-      interval: 10s
-      timeout: 2s
-      retries: 3
-      start_period: 5s
+  # frontend:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.frontend
+  #   ports:
+  #     - "3000:80"
+  #   depends_on:
+  #     backend:
+  #       condition: service_healthy
+  #   networks:
+  #     - smart-mcp-dev
+  #   healthcheck:
+  #     test: ["CMD", "wget", "-qO-", "http://localhost/"]
+  #     interval: 10s
+  #     timeout: 2s
+  #     retries: 3
+  #     start_period: 5s
 
   mongodb:
     image: mongodb/mongodb-atlas-local:8.0

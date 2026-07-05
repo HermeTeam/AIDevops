@@ -388,7 +388,7 @@ def test_invalid_llm_response_returns_deterministic_error():
     assert next(iter(app_state.service.store.llm_interactions.values())).status == "failed"
 
 
-def test_missing_openrouter_key_does_not_break_startup_but_blocks_llm_call(monkeypatch):
+def test_missing_openrouter_key_does_not_break_startup_and_uses_static_fallback(monkeypatch):
     monkeypatch.setattr(settings, "openrouter_api_key", "")
     with TestClient(create_app()) as client:
         start = client.get("/mcp/sessions/session-openrouter/tools/list")
@@ -401,8 +401,11 @@ def test_missing_openrouter_key_does_not_break_startup_but_blocks_llm_call(monke
             },
         )
 
-        assert response.status_code == 503
-        assert response.json()["detail"]["reasonCode"] == "llm_unavailable"
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["state"] == "capsule_ready"
+        assert payload["llm_usage"] == {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
+        assert "static plan-only context classification" in payload["result"]["warnings"][0]
 
 
 def test_session_audit_events_are_recorded_for_llm_flow(llm_client):
