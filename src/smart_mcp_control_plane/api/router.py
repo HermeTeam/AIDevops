@@ -14,7 +14,6 @@ from smart_mcp_control_plane.api.schemas import (
     ConnectCloudAccountRequest,
     ConnectAwsAccountRequest,
     HealthResponse,
-    McpServerConnectRequest,
     McpServerConnectResponse,
     McpServerListResponse,
     PlanRequest,
@@ -199,6 +198,9 @@ def create_router(app_state: AppState) -> APIRouter:
                     session_id=session_id,
                     context_request_id=context_request_id,
                     task_description=task_description,
+                    dangerous_tools_user_response=payload.arguments.get("dangerous_tools_user_response")
+                    if isinstance(payload.arguments.get("dangerous_tools_user_response"), str)
+                    else None,
                 )
                 return SessionToolCallResponse(
                     result=result,

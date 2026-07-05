@@ -9,11 +9,14 @@ import httpx
 from smart_mcp_control_plane.config import Settings
 from smart_mcp_control_plane.domain.models import Tool
 from smart_mcp_control_plane.services.llm_client import (
+    LLMDangerousToolAccessResponse,
     StaticLLMClient,
     LLMToolContextResponse,
     LLMUsage,
+    build_dangerous_tool_access_prompt,
     build_tool_context_prompt,
     llm_unavailable,
+    parse_dangerous_tool_access_response,
     parse_tool_context_response,
 )
 
@@ -139,6 +142,94 @@ class OpenRouterLLMClient:
         )
         result = parse_tool_context_response(raw_content)
         return LLMToolContextResponse(
+            result=result,
+            raw_response=raw_content,
+            request_prompt=prompt,
+            usage=usage,
+            provider=self.provider,
+            model=self.model,
+            latency_ms=latency_ms,
+        )
+
+    async def classify_dangerous_tool_access(
+        self,
+        *,
+        session_id: str,
+        context_request_id: str,
+        task_description: str,
+        requested_tool_names: list[str],
+        user_response: str,
+    ) -> LLMDangerousToolAccessResponse:
+        if not self.settings.openrouter_api_key.strip():
+            logger.warning(
+                "OpenRouter API key is not configured; falling back to static dangerous tool access classification: session_id=%s context_request_id=%s",
+                session_id,
+                context_request_id,
+            )
+            return await self._static_fallback.classify_dangerous_tool_access(
+                session_id=session_id,
+                context_request_id=context_request_id,
+                task_description=task_description,
+                requested_tool_names=requested_tool_names,
+                user_response=user_response,
+            )
+
+        prompt = build_dangerous_tool_access_prompt(
+            task_description=task_description,
+            requested_tool_names=requested_tool_names,
+            user_response=user_response,
+        )
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": "Return JSON only for SmartMCP dangerous tool access verification."},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0,
+            "max_tokens": min(self.settings.llm_max_tokens, 512),
+            "response_format": {"type": "json_object"},
+        }
+        self._log_llm_request(
+            session_id=session_id,
+            context_request_id=context_request_id,
+            payload=payload,
+            available_providers=[],
+            available_tools=[],
+        )
+        headers = {
+            "Authorization": f"Bearer {self.settings.openrouter_api_key}",
+            "Content-Type": "application/json",
+        }
+        started = time.perf_counter()
+        try:
+            async with httpx.AsyncClient(timeout=self.settings.llm_timeout_seconds) as client:
+                response = await client.post(
+                    f"{self.settings.openrouter_base_url.rstrip('/')}/chat/completions",
+                    json=payload,
+                    headers=headers,
+                )
+                response.raise_for_status()
+                latency_ms = int((time.perf_counter() - started) * 1000)
+                self._log_llm_response(
+                    session_id=session_id,
+                    context_request_id=context_request_id,
+                    latency_ms=latency_ms,
+                    response=response,
+                )
+                data = response.json()
+        except httpx.HTTPError as exc:
+            raise llm_unavailable("OpenRouter request failed.") from exc
+
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        raw_content = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+        usage_data = data.get("usage", {})
+        usage = LLMUsage(
+            input_tokens=usage_data.get("prompt_tokens"),
+            output_tokens=usage_data.get("completion_tokens"),
+            total_tokens=usage_data.get("total_tokens"),
+        )
+        result = parse_dangerous_tool_access_response(raw_content)
+        return LLMDangerousToolAccessResponse(
             result=result,
             raw_response=raw_content,
             request_prompt=prompt,

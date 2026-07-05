@@ -15,6 +15,7 @@ services:
       SMART_MCP_USE_MONGODB: "${SMART_MCP_USE_MONGODB:-false}"
       SMART_MCP_WORKERS: "1"
       SMART_MCP_LOG_LEVEL: debug
+      SMART_MCP_OPENROUTER_API_KEY: "${SMART_MCP_OPENROUTER_API_KEY:-}"
     volumes:
       - ./src:/app/src:ro
     depends_on:
