@@ -133,6 +133,11 @@ CAPSULE_CALL_TOOL_ALIASES = [
     _alias_tool(CAPSULE_CALL_TOOL, "capsulecall_tool"),
 ]
 
+CONFIRM_TOOL_CALL_ALIASES = [
+    _alias_tool(CONFIRM_TOOL_CALL_TOOL, "smartmcpconfirm_tool_call"),
+    _alias_tool(CONFIRM_TOOL_CALL_TOOL, "smartmcp_confirm_tool_call"),
+]
+
 SESSION_CONTROL_TOOLS = [
     GET_MORE_CONTEXT_TOOL,
     CAPSULE_LIST_TOOLS_TOOL,
@@ -140,6 +145,7 @@ SESSION_CONTROL_TOOLS = [
     CAPSULE_CALL_TOOL,
     *CAPSULE_CALL_TOOL_ALIASES,
     CONFIRM_TOOL_CALL_TOOL,
+    *CONFIRM_TOOL_CALL_ALIASES,
 ]
 SESSION_TOOL_ALIASES = {
     "capsulelist_tools": CAPSULE_LIST_TOOLS_TOOL["name"],
@@ -150,6 +156,8 @@ SESSION_TOOL_ALIASES = {
     "capsulecall_tool": CAPSULE_CALL_TOOL["name"],
     "capsule_call_tool": CAPSULE_CALL_TOOL["name"],
     "capsule__call_tool": CAPSULE_CALL_TOOL["name"],
+    "smartmcp_confirm_tool_call": CONFIRM_TOOL_CALL_TOOL["name"],
+    "smartmcpconfirm_tool_call": CONFIRM_TOOL_CALL_TOOL["name"],
 }
 
 
@@ -163,6 +171,8 @@ def normalize_session_tool_name(name: str) -> str:
         return CAPSULE_LIST_TOOLS_TOOL["name"]
     if compact in {"capsulecalltool", "capsulecalltools"}:
         return CAPSULE_CALL_TOOL["name"]
+    if compact in {"smartmcpconfirmtoolcall", "smartmcpconfirmtoolcalls"}:
+        return CONFIRM_TOOL_CALL_TOOL["name"]
     return name
 
 
@@ -502,9 +512,16 @@ class ToolContextOrchestrator:
 
     def call_session_tool(self, *, session_id: str, tool_name: str, arguments: dict[str, Any]) -> ToolOutput:
         profile = self._require_profile(session_id)
+        normalized_tool_name = normalize_session_tool_name(tool_name)
+        if normalized_tool_name == CONFIRM_TOOL_CALL_TOOL["name"]:
+            return self.confirm_tool_call(session_id=session_id, arguments=arguments)
         if not profile.current_capsule_id:
             raise bad_request("tool_context_required", "Call getMoreContext before invoking concrete tools.")
-        return self.control_plane.call_tool(capsule_id=profile.current_capsule_id, tool_name=tool_name, arguments=arguments)
+        return self.control_plane.call_tool(
+            capsule_id=profile.current_capsule_id,
+            tool_name=normalized_tool_name,
+            arguments=arguments,
+        )
 
     def confirm_tool_call(self, *, session_id: str, arguments: dict[str, Any]) -> ToolOutput:
         self._require_profile(session_id)
