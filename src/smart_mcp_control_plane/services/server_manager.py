@@ -178,7 +178,7 @@ class ServerManager:
 
         try:
             if server.transport.value == "http":
-                client = McpClient.http(server.url or "", resolved_headers)
+                client = McpClient.http(server.url or "", resolved_headers, timeout_seconds=30.0)
             elif server.transport.value == "remote_via_proxy":
                 client = McpClient.stdio(server.command or "uvx", server.args, resolved_env, connect_timeout=3.0)
             else:
