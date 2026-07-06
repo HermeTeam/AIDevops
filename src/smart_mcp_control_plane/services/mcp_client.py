@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import subprocess
 import threading
+import time
 from typing import Any, IO
 
 import httpx
+
+logger = logging.getLogger(__name__)
 
 PROTOCOL_VERSION = "2025-06-18"
 
@@ -160,9 +164,9 @@ class _HttpTransport:
             "method": method,
             "params": params or {},
         }
-        return self._send_with_retry(request, allow_retry=True)
+        return self._send_with_retry(request, retries_left=2)
 
-    def _send_with_retry(self, request: dict[str, Any], *, allow_retry: bool) -> dict[str, Any]:
+    def _send_with_retry(self, request: dict[str, Any], *, retries_left: int) -> dict[str, Any]:
         try:
             resp = self._client.post(self._url, json=request, headers=self._request_headers())
             self._capture_session_id(resp)
@@ -171,9 +175,15 @@ class _HttpTransport:
         except httpx.HTTPStatusError as exc:
             response = exc.response
             self._capture_session_id(response)
-            if allow_retry and self._should_retry_http_status(response):
+            if retries_left > 0 and self._should_retry_http_status(response):
+                delay = 2 ** (3 - retries_left)  # 2s, then 4s
+                logger.warning(
+                    "HTTP %s from %s (retries_left=%s), sleeping %.0fs before retry",
+                    response.status_code, self._url, retries_left, delay,
+                )
                 self._reset_client()
-                return self._send_with_retry(request, allow_retry=False)
+                time.sleep(delay)
+                return self._send_with_retry(request, retries_left=retries_left - 1)
             failure_code = response.headers.get("x-do-failure-code")
             failure_msg = response.headers.get("x-do-failure-msg")
             upstream_status = response.headers.get("x-do-orig-status")
@@ -189,9 +199,10 @@ class _HttpTransport:
                 detail_parts.append(f"failure_msg={failure_msg}")
             raise McpClientError("HTTP request failed: " + "; ".join(detail_parts)) from exc
         except (httpx.ConnectError, httpx.ReadError, httpx.RemoteProtocolError, httpx.WriteError) as exc:
-            if allow_retry:
+            if retries_left > 0:
                 self._reset_client()
-                return self._send_with_retry(request, allow_retry=False)
+                time.sleep(2 ** (3 - retries_left))
+                return self._send_with_retry(request, retries_left=retries_left - 1)
             raise McpClientError(f"HTTP request failed: {exc}") from exc
         except (httpx.RequestError, json.JSONDecodeError) as exc:
             raise McpClientError(f"HTTP request failed: {exc}")
@@ -222,8 +233,8 @@ class _HttpTransport:
         self._client = self._create_client()
 
     def _should_retry_http_status(self, response: httpx.Response) -> bool:
-        failure_msg = (response.headers.get("x-do-failure-msg") or "").lower()
-        if response.status_code in {502, 503, 504} and "before_response_started" in failure_msg:
+        # Retry on transient upstream/gateway errors from DO/Cloudflare.
+        if response.status_code in {502, 503, 504}:
             return True
         return False
 
