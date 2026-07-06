@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     llm_provider: str = "openrouter"
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
-    llm_model: str = "qwen/qwen3-coder"
+    llm_model: str = "deepseek/deepseek-v4-flash"
     llm_timeout_seconds: int = Field(default=30, ge=1, le=120)
     llm_max_tokens: int = Field(default=1200, ge=128, le=8000)
     llm_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
