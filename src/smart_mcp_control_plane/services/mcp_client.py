@@ -144,11 +144,13 @@ class _StdioTransport:
 
 
 class _HttpTransport:
-    def __init__(self, url: str, headers: dict[str, str] | None = None):
+    def __init__(self, url: str, headers: dict[str, str] | None = None, timeout_seconds: float = 30.0):
         self._url = url.rstrip("/")
         self._headers = headers or {}
-        self._client = httpx.Client(timeout=httpx.Timeout(30.0))
+        self._timeout_seconds = timeout_seconds
+        self._client = self._create_client()
         self._request_id = 0
+        self._session_id: str | None = None
 
     def send_request(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         self._request_id += 1
@@ -158,12 +160,20 @@ class _HttpTransport:
             "method": method,
             "params": params or {},
         }
+        return self._send_with_retry(request, allow_retry=True)
+
+    def _send_with_retry(self, request: dict[str, Any], *, allow_retry: bool) -> dict[str, Any]:
         try:
-            resp = self._client.post(self._url, json=request, headers=self._headers)
+            resp = self._client.post(self._url, json=request, headers=self._request_headers())
+            self._capture_session_id(resp)
             resp.raise_for_status()
             return resp.json()
         except httpx.HTTPStatusError as exc:
             response = exc.response
+            self._capture_session_id(response)
+            if allow_retry and self._should_retry_http_status(response):
+                self._reset_client()
+                return self._send_with_retry(request, allow_retry=False)
             failure_code = response.headers.get("x-do-failure-code")
             failure_msg = response.headers.get("x-do-failure-msg")
             upstream_status = response.headers.get("x-do-orig-status")
@@ -178,11 +188,44 @@ class _HttpTransport:
             if failure_msg:
                 detail_parts.append(f"failure_msg={failure_msg}")
             raise McpClientError("HTTP request failed: " + "; ".join(detail_parts)) from exc
+        except (httpx.ConnectError, httpx.ReadError, httpx.RemoteProtocolError, httpx.WriteError) as exc:
+            if allow_retry:
+                self._reset_client()
+                return self._send_with_retry(request, allow_retry=False)
+            raise McpClientError(f"HTTP request failed: {exc}") from exc
         except (httpx.RequestError, json.JSONDecodeError) as exc:
             raise McpClientError(f"HTTP request failed: {exc}")
 
     def close(self) -> None:
         self._client.close()
+
+    def _create_client(self) -> httpx.Client:
+        # Remote MCP gateways proved flaky with connection reuse; use fresh HTTP connections.
+        return httpx.Client(
+            timeout=httpx.Timeout(self._timeout_seconds),
+            limits=httpx.Limits(max_keepalive_connections=0, max_connections=10),
+        )
+
+    def _request_headers(self) -> dict[str, str]:
+        headers = dict(self._headers)
+        if self._session_id:
+            headers.setdefault("Mcp-Session-Id", self._session_id)
+        return headers
+
+    def _capture_session_id(self, response: httpx.Response) -> None:
+        session_id = response.headers.get("Mcp-Session-Id")
+        if session_id:
+            self._session_id = session_id
+
+    def _reset_client(self) -> None:
+        self._client.close()
+        self._client = self._create_client()
+
+    def _should_retry_http_status(self, response: httpx.Response) -> bool:
+        failure_msg = (response.headers.get("x-do-failure-msg") or "").lower()
+        if response.status_code in {502, 503, 504} and "before_response_started" in failure_msg:
+            return True
+        return False
 
 
 class McpClient:
@@ -195,8 +238,8 @@ class McpClient:
         return McpClient(_StdioTransport(command, args, env, connect_timeout=connect_timeout))
 
     @staticmethod
-    def http(url: str, headers: dict[str, str] | None = None) -> McpClient:
-        return McpClient(_HttpTransport(url, headers))
+    def http(url: str, headers: dict[str, str] | None = None, timeout_seconds: float = 30.0) -> McpClient:
+        return McpClient(_HttpTransport(url, headers, timeout_seconds=timeout_seconds))
 
     def initialize(self) -> dict[str, Any]:
         return self._transport.send_request("initialize", {
