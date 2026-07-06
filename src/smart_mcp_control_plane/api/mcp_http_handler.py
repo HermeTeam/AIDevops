@@ -553,6 +553,14 @@ class McpHttpHandler:
             "not_found": (-32602, "Resource not found."),
             "bad_request": (-32602, "Invalid params."),
             "forbidden": (-32000, "Forbidden."),
+            "confirmation_not_found": (-32602, "Tool confirmation request was not found."),
+            "confirmation_not_confirmed": (-32010, "Tool call confirmation has not been confirmed."),
+            "invalid_confirmation_state": (-32010, "Confirmation request is not pending."),
+            "confirmation_scope_mismatch": (-32010, "Tool call confirmation does not match this capsule or tool."),
+            "confirmation_arguments_mismatch": (-32010, "Tool call arguments differ from the confirmed arguments."),
+            "confirmation_already_used": (-32010, "Tool call confirmation has already been used."),
+            "tool_call_failed": (-32020, exc.message),
+            "server_disconnected": (-32021, exc.message),
         }
         return mapping.get(exc.reason_code, (-32603, exc.message))
 

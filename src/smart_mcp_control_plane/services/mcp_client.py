@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import subprocess
 import threading
-import time
 from typing import Any, IO
 
 import httpx
@@ -163,6 +162,22 @@ class _HttpTransport:
             resp = self._client.post(self._url, json=request, headers=self._headers)
             resp.raise_for_status()
             return resp.json()
+        except httpx.HTTPStatusError as exc:
+            response = exc.response
+            failure_code = response.headers.get("x-do-failure-code")
+            failure_msg = response.headers.get("x-do-failure-msg")
+            upstream_status = response.headers.get("x-do-orig-status")
+            detail_parts = [
+                f"HTTP {response.status_code} {response.reason_phrase}",
+                f"url={response.request.url}",
+            ]
+            if upstream_status:
+                detail_parts.append(f"upstream_status={upstream_status}")
+            if failure_code:
+                detail_parts.append(f"failure_code={failure_code}")
+            if failure_msg:
+                detail_parts.append(f"failure_msg={failure_msg}")
+            raise McpClientError("HTTP request failed: " + "; ".join(detail_parts)) from exc
         except (httpx.RequestError, json.JSONDecodeError) as exc:
             raise McpClientError(f"HTTP request failed: {exc}")
 
@@ -199,6 +214,11 @@ class McpClient:
             "name": name,
             "arguments": arguments or {},
         })
+        if "error" in result:
+            error = result.get("error") or {}
+            code = error.get("code", "unknown") if isinstance(error, dict) else "unknown"
+            message = error.get("message", "Unknown MCP error") if isinstance(error, dict) else "Unknown MCP error"
+            raise McpClientError(f"MCP tool error {code}: {message}")
         return result.get("result", {})
 
     def close(self) -> None:

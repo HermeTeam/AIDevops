@@ -23,6 +23,8 @@ SESSION_CONTROL_TOOL_NAMES = [
     "capsule.call_tool",
     "capsulecall_tool",
     "smartmcp.confirm_tool_call",
+    "smartmcpconfirm_tool_call",
+    "smartmcp_confirm_tool_call",
 ]
 
 
@@ -201,6 +203,88 @@ def test_http_bridge_tools_allow_static_registry_clients(static_client):
     assert structured["status"] == "ok"
     assert structured["policy_decision"] == "allowed"
     assert structured["summary"] != "Architecture summary unavailable."
+
+
+def test_http_compact_confirm_tool_alias_is_normalized(static_client):
+    session_id = _initialize_session(static_client)
+    _start_context(static_client, session_id)
+
+    response = static_client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request(
+            "tools/call",
+            {
+                "name": "smartmcpconfirm_tool_call",
+                "arguments": {
+                    "confirmation_id": "missing",
+                    "decision": "confirm",
+                },
+            },
+        ),
+    )
+
+    assert response.status_code == 200
+    error = response.json()["error"]
+    assert error["data"]["reasonCode"] == "confirmation_not_found"
+
+
+def test_http_capsule_call_tool_can_route_confirmation_tool(client):
+    session_id = _initialize_session(client)
+    tool = Tool(
+        id="do.droplet-create.test",
+        name="droplet-create",
+        description="Create a DigitalOcean droplet.",
+        provider="digital-ocean",
+        category="digitalocean-droplets-remote-mcp-server",
+        risk_level=ToolRiskLevel.l4,
+        required_permissions=["digitalocean:write"],
+        mutability=ToolMutability.mutate,
+        supported_modes=[PolicyMode.plan_only, PolicyMode.review_first],
+        tags=["dangerous", "droplet", "create"],
+    )
+    _make_capsule_ready_for_tool(client, session_id, tool)
+
+    first_call = client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request(
+            "tools/call",
+            {
+                "name": "capsulecall_tool",
+                "arguments": {
+                    "tool_name": tool.name,
+                    "arguments": {"Name": "test-droplet", "Region": "fra1"},
+                },
+            },
+        ),
+    )
+    assert first_call.status_code == 200
+    confirmation_id = first_call.json()["result"]["structuredContent"]["data"]["confirmationId"]
+
+    confirm_call = client.post(
+        "/mcp",
+        headers={"Mcp-Session-Id": session_id},
+        json=_rpc_request(
+            "tools/call",
+            {
+                "name": "capsulecall_tool",
+                "arguments": {
+                    "tool_name": "smartmcp.confirm_tool_call",
+                    "arguments": {
+                        "confirmation_id": confirmation_id,
+                        "decision": "confirm",
+                        "actor_type": "user",
+                    },
+                },
+            },
+        ),
+    )
+
+    assert confirm_call.status_code == 200
+    structured = confirm_call.json()["result"]["structuredContent"]
+    assert structured["status"] == "ok"
+    assert structured["data"]["status"] == "confirmed"
 
 
 def test_http_bridge_list_reports_pending_state_before_capsule(static_client):
