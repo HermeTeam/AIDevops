@@ -43,8 +43,10 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = Field(default=30, ge=1, le=120)
     llm_max_tokens: int = Field(default=1200, ge=128, le=8000)
     llm_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
-    request_logging_enabled: bool = True
-    llm_request_logging_enabled: bool = True
+    request_logging_enabled: bool = False
+    llm_request_logging_enabled: bool = False
+    cors_allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173"
+    cors_allow_credentials: bool = True
     mcp_catalog_path: str = "/app/allmcps"
     mcp_enabled_providers: str = "all"
     mcp_auto_connect_servers: bool = False

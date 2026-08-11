@@ -11,6 +11,15 @@ from smart_mcp_control_plane.config import settings
 from smart_mcp_control_plane.services.bootstrap import AppState, build_app_state
 
 
+def _parse_cors_origins(raw_origins: str) -> list[str]:
+    origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
+    if not origins:
+        return []
+    if "*" in origins and settings.cors_allow_credentials:
+        raise RuntimeError("Unsafe CORS configuration: wildcard origins cannot be used when credentials are enabled.")
+    return origins
+
+
 def configure_logging() -> None:
     level_name = settings.log_level.upper()
     level = getattr(logging, level_name, logging.INFO)
@@ -35,8 +44,8 @@ def create_app(app_state: AppState | None = None) -> FastAPI:
     app = FastAPI(title=settings.app_name, version="0.1.0")
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
+        allow_origins=_parse_cors_origins(settings.cors_allowed_origins),
+        allow_credentials=settings.cors_allow_credentials,
         allow_methods=["*"],
         allow_headers=["*"],
     )

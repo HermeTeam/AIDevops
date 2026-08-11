@@ -8,6 +8,7 @@ import httpx
 
 from smart_mcp_control_plane.config import Settings
 from smart_mcp_control_plane.domain.models import Tool
+from smart_mcp_control_plane.security import redact_string
 from smart_mcp_control_plane.services.llm_client import (
     LLMDangerousToolAccessResponse,
     StaticLLMClient,
@@ -36,7 +37,7 @@ class OpenRouterLLMClient:
         if not self.settings.llm_request_logging_enabled:
             return
         logger.info(
-            "LLM request: provider=%s model=%s session_id=%s context_request_id=%s endpoint=%s temperature=%s max_tokens=%s provider_ids=%s tool_names=%s payload=%s",
+            "LLM request: provider=%s model=%s session_id=%s context_request_id=%s endpoint=%s temperature=%s max_tokens=%s provider_ids=%s tool_names=%s message_count=%s payload_chars=%s",
             self.provider,
             self.model,
             session_id,
@@ -46,21 +47,22 @@ class OpenRouterLLMClient:
             self.settings.llm_max_tokens,
             [str(provider.get("provider_id", "")) for provider in available_providers],
             [tool.name for tool in available_tools],
-            payload,
+            len(payload.get("messages", [])),
+            len(redact_string(str(payload))),
         )
 
     def _log_llm_response(self, *, session_id: str, context_request_id: str, latency_ms: int, response: httpx.Response) -> None:
         if not self.settings.llm_request_logging_enabled:
             return
         logger.info(
-            "LLM response: provider=%s model=%s session_id=%s context_request_id=%s status_code=%s latency_ms=%s response_body=%s",
+            "LLM response: provider=%s model=%s session_id=%s context_request_id=%s status_code=%s latency_ms=%s response_chars=%s",
             self.provider,
             self.model,
             session_id,
             context_request_id,
             response.status_code,
             latency_ms,
-            response.text,
+            len(redact_string(response.text)),
         )
 
     async def classify_tool_context(

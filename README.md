@@ -448,7 +448,7 @@ curl -X DELETE "http://127.0.0.1:62776/mcp" \
 
 The following bash script demonstrates a complete, successful E2E flow for the task: *"Create index.html with hello world and deploy it on AWS EC2 with Elastic IP"*. 
 
-> **Prerequisite:** Ensure `SMART_MCP_OPENROUTER_API_KEY` is correctly set in your `.env.docker` file, and the backend container has been restarted to load it.
+> **Prerequisite:** Copy `.env.docker.example` to local ignored `.env.docker`, set `SMART_MCP_OPENROUTER_API_KEY` there, and restart the backend container to load it.
 
 ```bash
 MCP_URL="http://127.0.0.1:62776/mcp"
@@ -532,7 +532,7 @@ Example `.kilo/kilo.json` fragment:
 
 Smoke procedure:
 
-1. Restart the backend if you changed `.env.docker` or `docker-compose.yml`.
+1. Restart the backend if you changed local `.env.docker` or `docker-compose.yml`.
 2. Reload MCPs in the client.
 3. Call `smartmcp-http_getMoreContext` with a task such as:
    - `Create a simple index.html file with hello world content and deploy it on AWS EC2 instance with an Elastic IP address. The EC2 instance should be in us-east-1 region, use t3.micro instance type, and have a security group allowing HTTP (port 80) and SSH (port 22) access.`
@@ -594,9 +594,9 @@ npm run build
 ## Docker (production)
 
 ```bash
-cp .env.docker .env
+cp .env.docker.example .env.docker
 
-# IMPORTANT: Ensure SMART_MCP_OPENROUTER_API_KEY is set in .env.docker for LLM features (getMoreContext) to work.
+# IMPORTANT: Fill SMART_MCP_OPENROUTER_API_KEY in local .env.docker for LLM features (getMoreContext) to work.
 
 # Minimum deployment (without MongoDB)
 docker compose up -d
@@ -605,7 +605,7 @@ docker compose up -d
 SMART_MCP_USE_MONGODB=true docker compose --profile all up -d
 ```
 
-> **Note:** The `docker-compose.yml` backend service now explicitly includes `env_file: .env.docker` to ensure all required environment variables (including LLM API keys) are correctly loaded into the container.
+> **Note:** The `docker-compose.yml` backend service uses ignored local `env_file: .env.docker`; keep secrets out of Git and commit only `.env.docker.example`.
 
 After startup:
 - Frontend: `http://localhost:3000`
