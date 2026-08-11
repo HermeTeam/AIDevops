@@ -26,6 +26,7 @@ from smart_mcp_control_plane.services.tool_context_orchestrator import (
     ToolContextOrchestrator,
     normalize_session_tool_name,
 )
+from smart_mcp_control_plane.security import redact_value
 
 logger = logging.getLogger(__name__)
 
@@ -61,18 +62,7 @@ class McpHttpHandler:
 
     @staticmethod
     def _redact_value(value: Any) -> Any:
-        if isinstance(value, dict):
-            redacted: dict[str, Any] = {}
-            for key, nested in value.items():
-                key_lower = key.lower()
-                if any(token in key_lower for token in ("secret", "token", "password", "key", "credential", "authorization")):
-                    redacted[key] = "[REDACTED]"
-                else:
-                    redacted[key] = McpHttpHandler._redact_value(nested)
-            return redacted
-        if isinstance(value, list):
-            return [McpHttpHandler._redact_value(item) for item in value]
-        return value
+        return redact_value(value)
 
     @staticmethod
     def _loggable_json(value: Any) -> Any:
