@@ -16,6 +16,7 @@ from smart_mcp_control_plane.domain.models import (
     Workspace,
 )
 from smart_mcp_control_plane.services.artifact_generator import ArtifactGenerator
+from smart_mcp_control_plane.services.aws_onboarding import AwsOnboardingService
 from smart_mcp_control_plane.services.control_plane import ControlPlaneService
 from smart_mcp_control_plane.services.conversation_repo import ConversationRepo, InMemoryConversationRepo
 from smart_mcp_control_plane.services.intent_classifier import IntentClassifier
@@ -42,6 +43,7 @@ class AppState:
     billing: BillingSummary
     tool_context_orchestrator: ToolContextOrchestrator
     llm_client: LLMClient
+    aws_onboarding: AwsOnboardingService | None = None
     mongo_repo: MongoConversationRepo | None = None
 
 
@@ -146,7 +148,7 @@ def _seed_tools() -> list[Tool]:
     ]
 
 
-def build_app_state(llm_client: LLMClient | None = None) -> AppState:
+def build_app_state(llm_client: LLMClient | None = None, aws_onboarding: AwsOnboardingService | None = None) -> AppState:
     store = InMemoryStore()
     organization = Organization(name="Default Organization")
     workspace = Workspace(
@@ -209,12 +211,14 @@ def build_app_state(llm_client: LLMClient | None = None) -> AppState:
         default_provider_id=default_provider_id,
     )
 
+    _aws_onboarding = aws_onboarding or AwsOnboardingService()
     service = ControlPlaneService(
         store=store,
         intent_classifier=intent_classifier,
         router=SmartToolRouter(policy_engine=PolicyEngine(), max_visible_tools=6),
         artifact_generator=ArtifactGenerator(),
         server_manager=server_manager,
+        aws_onboarding=_aws_onboarding,
         capsule_ttl_minutes=settings.capsule_ttl_minutes,
         default_workspace_id=workspace.id,
         default_user_id=user.id,
@@ -252,5 +256,6 @@ def build_app_state(llm_client: LLMClient | None = None) -> AppState:
         billing=billing,
         tool_context_orchestrator=tool_context_orchestrator,
         llm_client=llm_client,
+        aws_onboarding=_aws_onboarding,
         mongo_repo=mongo,
     )

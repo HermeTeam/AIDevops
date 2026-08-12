@@ -8,7 +8,12 @@ from smart_mcp_control_plane.api.schemas import (
     ApprovalRequestPayload,
     ApprovalResponse,
     AuditListResponse,
+    AwsOnboardRequest,
     BillingResponse,
+    CloudAccountDetailResponse,
+    CloudAccountDisconnectResponse,
+    CloudAccountHealthResponse,
+    CloudAccountReconnectResponse,
     CloudAccountResponse,
     ConnectAllRequest,
     ConnectCloudAccountRequest,
@@ -68,6 +73,66 @@ def create_router(app_state: AppState) -> APIRouter:
             account = service.connect_aws_account(account_name=payload.account_name, external_id=payload.external_id)
             return CloudAccountResponse(cloud_account=account)
         except ServiceError as exc:
+            raise exc.to_http_exception() from exc
+
+    @router.post("/api/cloud-accounts/aws/onboard", response_model=CloudAccountResponse, tags=["cloud-accounts"])
+    def onboard_aws_account(payload: AwsOnboardRequest) -> CloudAccountResponse:
+        """Onboard an AWS account via STS AssumeRole with External ID.
+
+        This is the primary secure onboarding path for AWS. The customer creates
+        an IAM role in their account with a trust policy that includes the AI DevOps
+        External ID, and this endpoint assumes that role to obtain temporary
+        read-only credentials.
+        """
+        try:
+            account = service.onboard_aws_via_assume_role(
+                account_name=payload.account_name,
+                role_arn=payload.role_arn,
+                external_id=payload.external_id,
+                region=payload.region,
+                session_name=payload.session_name,
+            )
+            return CloudAccountResponse(cloud_account=account)
+        except (ValueError, ServiceError) as exc:
+            if isinstance(exc, ValueError):
+                raise bad_request("aws_onboard_failed", str(exc)).to_http_exception() from exc
+            raise exc.to_http_exception() from exc
+
+    @router.get("/api/cloud-accounts/{account_id}", response_model=CloudAccountDetailResponse, tags=["cloud-accounts"])
+    def get_cloud_account(account_id: str) -> CloudAccountDetailResponse:
+        try:
+            account = service.get_cloud_account(account_id)
+            return CloudAccountDetailResponse(cloud_account=account)
+        except ServiceError as exc:
+            raise exc.to_http_exception() from exc
+
+    @router.get("/api/cloud-accounts/{account_id}/health", response_model=CloudAccountHealthResponse, tags=["cloud-accounts"])
+    def get_cloud_account_health(account_id: str) -> CloudAccountHealthResponse:
+        try:
+            health = service.check_cloud_account_health(account_id)
+            return CloudAccountHealthResponse(health=health)
+        except ServiceError as exc:
+            raise exc.to_http_exception() from exc
+
+    @router.post("/api/cloud-accounts/{account_id}/disconnect", response_model=CloudAccountDisconnectResponse, tags=["cloud-accounts"])
+    def disconnect_cloud_account_endpoint(account_id: str) -> CloudAccountDisconnectResponse:
+        try:
+            account = service.disconnect_cloud_account(account_id)
+            return CloudAccountDisconnectResponse(
+                cloud_account=account,
+                message=f"Account {account.account_name} disconnected. All cached credentials discarded.",
+            )
+        except ServiceError as exc:
+            raise exc.to_http_exception() from exc
+
+    @router.post("/api/cloud-accounts/{account_id}/reconnect", response_model=CloudAccountReconnectResponse, tags=["cloud-accounts"])
+    def reconnect_cloud_account_endpoint(account_id: str) -> CloudAccountReconnectResponse:
+        try:
+            account = service.reconnect_cloud_account(account_id)
+            return CloudAccountReconnectResponse(cloud_account=account)
+        except (ValueError, ServiceError) as exc:
+            if isinstance(exc, ValueError):
+                raise bad_request("aws_reconnect_failed", str(exc)).to_http_exception() from exc
             raise exc.to_http_exception() from exc
 
     @router.post("/api/cloud-accounts/connect", response_model=CloudAccountResponse, tags=["cloud-accounts"])

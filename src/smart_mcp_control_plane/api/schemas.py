@@ -56,6 +56,31 @@ class ConnectAwsAccountRequest(BaseModel):
     external_id: str | None = None
 
 
+class AwsOnboardRequest(BaseModel):
+    account_name: str
+    role_arn: str
+    external_id: str
+    region: str = "us-east-1"
+    session_name: str | None = None
+
+
+class CloudAccountHealthResponse(BaseModel):
+    health: dict[str, Any]
+
+
+class CloudAccountDisconnectResponse(BaseModel):
+    cloud_account: CloudAccount
+    message: str
+
+
+class CloudAccountReconnectResponse(BaseModel):
+    cloud_account: CloudAccount
+
+
+class CloudAccountDetailResponse(BaseModel):
+    cloud_account: CloudAccount
+
+
 class PlanRequest(BaseModel):
     prompt: str
     session_id: str = Field(default="default-session")
