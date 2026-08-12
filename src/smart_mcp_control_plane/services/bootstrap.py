@@ -18,6 +18,7 @@ from smart_mcp_control_plane.domain.models import (
 from smart_mcp_control_plane.services.artifact_generator import ArtifactGenerator
 from smart_mcp_control_plane.services.control_plane import ControlPlaneService
 from smart_mcp_control_plane.services.conversation_repo import ConversationRepo, InMemoryConversationRepo
+from smart_mcp_control_plane.services.cost_spike_analyzer import CostSpikeAnalyzer, InMemoryCostDataProvider
 from smart_mcp_control_plane.services.intent_classifier import IntentClassifier
 from smart_mcp_control_plane.services.llm_client import LLMClient, StaticLLMClient
 from smart_mcp_control_plane.services.mongo_conversation_repo import MongoConversationRepo
@@ -42,6 +43,7 @@ class AppState:
     billing: BillingSummary
     tool_context_orchestrator: ToolContextOrchestrator
     llm_client: LLMClient
+    cost_spike_analyzer: CostSpikeAnalyzer
     mongo_repo: MongoConversationRepo | None = None
 
 
@@ -94,6 +96,18 @@ def _seed_tools() -> list[Tool]:
             mutability=ToolMutability.plan,
             supported_modes=[PolicyMode.plan_only, PolicyMode.review_first],
             tags=["cost_estimate", "budget", "saas_web_app", "ai_backend", "media_upload_app"],
+        ),
+        Tool(
+            id="cost.analyze_spike",
+            name="cost.analyze_spike",
+            description="Analyze a cloud cost spike by comparing recent spend against 7/30/90-day baselines. Returns total delta, top root causes in Claim-Evidence format, affected services/regions, estimated monthly impact, and actionable recommendations.",
+            provider="internal",
+            category="cost",
+            risk_level=ToolRiskLevel.l1,
+            required_permissions=["aws:ReadOnlyAccess"],
+            mutability=ToolMutability.read,
+            supported_modes=[PolicyMode.read_only, PolicyMode.plan_only, PolicyMode.review_first],
+            tags=["cost_analysis", "cost_spike", "finops", "root_cause", "recommendations"],
         ),
         Tool(
             id="security.review_plan",
@@ -245,6 +259,7 @@ def build_app_state(llm_client: LLMClient | None = None) -> AppState:
         balance=workspace.balance,
         restricted_mode=workspace.balance <= 0,
     )
+    cost_spike_analyzer = CostSpikeAnalyzer(provider=InMemoryCostDataProvider())
     return AppState(
         service=service,
         streaming=streaming,
@@ -252,5 +267,6 @@ def build_app_state(llm_client: LLMClient | None = None) -> AppState:
         billing=billing,
         tool_context_orchestrator=tool_context_orchestrator,
         llm_client=llm_client,
+        cost_spike_analyzer=cost_spike_analyzer,
         mongo_repo=mongo,
     )
