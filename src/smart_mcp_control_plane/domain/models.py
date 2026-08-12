@@ -47,6 +47,14 @@ class PolicyDecisionType(str, Enum):
     approval_required = "approval_required"
 
 
+class CloudAccountStatus(str, Enum):
+    onboarding = "onboarding"
+    connected_read_only = "connected_read_only"
+    disconnected = "disconnected"
+    error = "error"
+    expired = "expired"
+
+
 class AuditEventType(str, Enum):
     request_received = "request_received"
     cloud_account_connected = "cloud_account_connected"
@@ -75,6 +83,13 @@ class AuditEventType(str, Enum):
     llm_usage_recorded = "llm_usage_recorded"
     session_capsule_refreshed = "session_capsule_refreshed"
     session_terminated = "session_terminated"
+    aws_session_obtained = "aws_session_obtained"
+    aws_session_expired = "aws_session_expired"
+    aws_connection_health_check = "aws_connection_health_check"
+    aws_account_disconnected = "aws_account_disconnected"
+    aws_account_reconnected = "aws_account_reconnected"
+    aws_connection_validated = "aws_connection_validated"
+    aws_connection_failed = "aws_connection_failed"
 
 
 class SessionToolContextStatus(str, Enum):
@@ -145,6 +160,23 @@ class CloudAccount(BaseEntity):
     onboarding_mode: str = "oidc_read_only"
     status: str = "connected_read_only"
     external_id: str | None = None
+    role_arn: str | None = None
+    region: str | None = None
+    account_id: str | None = None
+    credentials_expire_at: datetime | None = None
+    last_health_check_at: datetime | None = None
+    connection_error: str | None = None
+    session_name: str | None = None
+
+    @property
+    def is_connected(self) -> bool:
+        return self.status == CloudAccountStatus.connected_read_only.value
+
+    @property
+    def is_credentials_expired(self) -> bool:
+        if self.credentials_expire_at is None:
+            return False
+        return datetime.now(UTC) >= self.credentials_expire_at
 
 
 class Tool(BaseModel):

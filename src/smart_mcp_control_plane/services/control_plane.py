@@ -14,6 +14,7 @@ from smart_mcp_control_plane.domain.models import (
     AuditEventType,
     BillingSummary,
     CloudAccount,
+    CloudAccountStatus,
     GatedTool,
     HiddenTool,
     IntentClassificationResult,
@@ -26,6 +27,7 @@ from smart_mcp_control_plane.domain.models import (
     ToolOutput,
 )
 from smart_mcp_control_plane.services.artifact_generator import ArtifactGenerator
+from smart_mcp_control_plane.services.aws_onboarding import AwsOnboardingService
 from smart_mcp_control_plane.services.errors import bad_request, forbidden, not_found
 from smart_mcp_control_plane.services.intent_classifier import IntentClassifier
 from smart_mcp_control_plane.services.router import SmartToolRouter
@@ -45,6 +47,7 @@ class ControlPlaneService:
         router: SmartToolRouter,
         artifact_generator: ArtifactGenerator,
         server_manager: ServerManager,
+        aws_onboarding: AwsOnboardingService | None = None,
         capsule_ttl_minutes: int,
         default_workspace_id: str,
         default_user_id: str,
@@ -56,6 +59,7 @@ class ControlPlaneService:
         self.router = router
         self.artifact_generator = artifact_generator
         self.server_manager = server_manager
+        self.aws_onboarding = aws_onboarding or AwsOnboardingService()
         self.capsule_ttl_minutes = capsule_ttl_minutes
         self.default_workspace_id = default_workspace_id
         self.default_user_id = default_user_id
@@ -87,6 +91,112 @@ class ControlPlaneService:
 
     def connect_aws_account(self, account_name: str, external_id: str | None) -> CloudAccount:
         return self.connect_cloud_account("aws", account_name, external_id)
+
+    def onboard_aws_via_assume_role(
+        self,
+        account_name: str,
+        role_arn: str,
+        external_id: str,
+        region: str,
+        session_name: str | None = None,
+    ) -> CloudAccount:
+        """Onboard an AWS account via STS AssumeRole with External ID."""
+        account = self.aws_onboarding.onboard_via_assume_role(
+            role_arn=role_arn,
+            external_id=external_id,
+            region=region,
+            account_name=account_name,
+            session_name=session_name,
+        )
+        account.workspace_id = self.default_workspace_id
+        self.store.cloud_accounts[account.id] = account
+        self._audit(
+            AuditEventType.cloud_account_connected,
+            summary=f"Onboarded AWS account {account.account_name} via AssumeRole in read-only mode.",
+            data={
+                "cloudAccountId": account.id,
+                "provider": "aws",
+                "status": account.status,
+                "roleArn": account.role_arn,
+                "region": account.region,
+                "credentialsExpireAt": account.credentials_expire_at.isoformat() if account.credentials_expire_at else None,
+            },
+        )
+        self._audit(
+            AuditEventType.aws_session_obtained,
+            summary=f"Obtained temporary read-only session for AWS account {account.account_name}.",
+            data={
+                "cloudAccountId": account.id,
+                "accountId": account.account_id,
+                "region": account.region,
+                "expiresAt": account.credentials_expire_at.isoformat() if account.credentials_expire_at else None,
+            },
+        )
+        return account
+
+    def get_cloud_account(self, account_id: str) -> CloudAccount:
+        """Retrieve a cloud account by ID."""
+        account = self.store.cloud_accounts.get(account_id)
+        if account is None:
+            raise not_found("cloud_account_not_found", f"Cloud account '{account_id}' not found.")
+        return account
+
+    def check_cloud_account_health(self, account_id: str) -> dict[str, Any]:
+        """Check the health of a cloud account connection."""
+        account = self.get_cloud_account(account_id)
+        health = self.aws_onboarding.check_health(account)
+        account.last_health_check_at = datetime.now(UTC)
+        if account.is_credentials_expired and account.status == CloudAccountStatus.connected_read_only.value:
+            account.status = CloudAccountStatus.expired.value
+            self._audit(
+                AuditEventType.aws_session_expired,
+                summary=f"AWS session expired for account {account.account_name}.",
+                data={"cloudAccountId": account.id, "accountId": account.account_id},
+            )
+        self.store.cloud_accounts[account.id] = account
+        self._audit(
+            AuditEventType.aws_connection_health_check,
+            summary=f"Health check for AWS account {account.account_name}: reachable={health.get('reachable')}.",
+            data={"cloudAccountId": account.id, "health": health},
+        )
+        return health
+
+    def disconnect_cloud_account(self, account_id: str) -> CloudAccount:
+        """Disconnect a cloud account and discard cached credentials."""
+        account = self.get_cloud_account(account_id)
+        account = self.aws_onboarding.disconnect(account)
+        self.store.cloud_accounts[account.id] = account
+        self._audit(
+            AuditEventType.aws_account_disconnected,
+            summary=f"Disconnected AWS account {account.account_name}.",
+            data={"cloudAccountId": account.id, "provider": account.provider},
+        )
+        return account
+
+    def reconnect_cloud_account(self, account_id: str) -> CloudAccount:
+        """Reconnect a previously disconnected cloud account."""
+        account = self.get_cloud_account(account_id)
+        account = self.aws_onboarding.reconnect(account)
+        self.store.cloud_accounts[account.id] = account
+        self._audit(
+            AuditEventType.aws_account_reconnected,
+            summary=f"Reconnected AWS account {account.account_name} via AssumeRole.",
+            data={
+                "cloudAccountId": account.id,
+                "credentialsExpireAt": account.credentials_expire_at.isoformat() if account.credentials_expire_at else None,
+            },
+        )
+        self._audit(
+            AuditEventType.aws_session_obtained,
+            summary=f"Obtained new temporary read-only session for AWS account {account.account_name} after reconnect.",
+            data={
+                "cloudAccountId": account.id,
+                "accountId": account.account_id,
+                "region": account.region,
+                "expiresAt": account.credentials_expire_at.isoformat() if account.credentials_expire_at else None,
+            },
+        )
+        return account
 
     def plan(self, prompt: str, session_id: str) -> tuple[ToolCapsule, ArtifactBundle]:
         if not prompt.strip():
@@ -155,7 +265,6 @@ class ControlPlaneService:
 
     @staticmethod
     def _compact_name(name: str) -> str:
-        """Strip all non-alphanumeric characters and lowercase for fuzzy matching."""
         return re.sub(r"[^a-z0-9]", "", name.lower())
 
     def _resolve_tool_for_call(self, capsule: ToolCapsule, tool_name: str) -> Tool | None:

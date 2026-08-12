@@ -7,6 +7,7 @@ from .models import (
     AuditEventType,
     BillingSummary,
     CloudAccount,
+    CloudAccountStatus,
     ClientIntegration,
     CostEstimate,
     ConfirmationActorType,
