@@ -75,10 +75,7 @@ def build_app_state(llm_client: LLMClient | None = None) -> AppState:
         enabled_providers = [p.strip() for p in settings.mcp_enabled_providers.split(",") if p.strip()]
     if settings.mcp_fail_on_missing_catalog and not enabled_providers:
         raise RuntimeError(f"No MCP provider catalogs found under {catalog_root}.")
-    if not settings.mcp_auto_connect_servers:
-        logger.warning("MCP auto-connect disabled; only seeded tools exposed: enabled_providers=%s", enabled_providers)
     provider_catalog_service = ProviderCatalogService(enabled_provider_ids=enabled_providers)
-    discovered_tool_count = 0
     for provider in enabled_providers:
         for mcp_server in load_catalog(provider=provider):
             store.mcp_servers[mcp_server.catalog_id] = mcp_server
@@ -86,41 +83,24 @@ def build_app_state(llm_client: LLMClient | None = None) -> AppState:
                 server_manager.connect(mcp_server)
                 for tool in server_manager.discover_tools(mcp_server):
                     store.tool_registry[tool.id] = tool
-                discovered_tool_count += 1
 
-    available_provider_ids = provider_catalog_service.available_provider_ids()
-    default_provider_id = provider_catalog_service.default_provider_id()
-    intent_classifier = IntentClassifier(available_provider_ids=available_provider_ids, default_provider_id=default_provider_id)
-
+    intent_classifier = IntentClassifier(available_provider_ids=provider_catalog_service.available_provider_ids(), default_provider_id=provider_catalog_service.default_provider_id())
     cost_spike_analyzer = CostSpikeAnalyzer(provider=InMemoryCostDataProvider())
 
     service = ControlPlaneService(
-        store=store,
-        intent_classifier=intent_classifier,
-        router=SmartToolRouter(policy_engine=PolicyEngine(), max_visible_tools=6),
-        artifact_generator=ArtifactGenerator(),
-        server_manager=server_manager,
+        store=store, intent_classifier=intent_classifier,
+        router=SmartToolRouter(policy_engine=PolicyEngine(), max_visible_tools=7),
+        artifact_generator=ArtifactGenerator(), server_manager=server_manager,
         cost_spike_analyzer=cost_spike_analyzer,
         capsule_ttl_minutes=settings.capsule_ttl_minutes,
-        default_workspace_id=workspace.id,
-        default_user_id=user.id,
-        default_agent_id=agent.id,
-        default_organization_id=organization.id,
-    )
-    conversation_repo: ConversationRepo
-    if settings.use_mongodb:
-        mongo = MongoConversationRepo()
-        conversation_repo = mongo
-    else:
-        mongo = None
-        conversation_repo = InMemoryConversationRepo()
+        default_workspace_id=workspace.id, default_user_id=user.id,
+        default_agent_id=agent.id, default_organization_id=organization.id)
+
+    conversation_repo = MongoConversationRepo() if settings.use_mongodb else InMemoryConversationRepo()
+    mongo = conversation_repo if isinstance(conversation_repo, MongoConversationRepo) else None
     streaming = StreamingChatService(conversation_repo=conversation_repo, control_plane=service)
     if llm_client is None:
         llm_client = StaticLLMClient() if settings.llm_provider == "static" else OpenRouterLLMClient(settings)
     tool_context_orchestrator = ToolContextOrchestrator(store=store, control_plane=service, llm_client=llm_client, provider_catalog_service=provider_catalog_service)
     billing = BillingSummary(workspace_id=workspace.id, balance=workspace.balance, restricted_mode=workspace.balance <= 0)
-    return AppState(
-        service=service, streaming=streaming, conversation_repo=conversation_repo,
-        billing=billing, tool_context_orchestrator=tool_context_orchestrator,
-        llm_client=llm_client, cost_spike_analyzer=cost_spike_analyzer, mongo_repo=mongo,
-    )
+    return AppState(service=service, streaming=streaming, conversation_repo=conversation_repo, billing=billing, tool_context_orchestrator=tool_context_orchestrator, llm_client=llm_client, cost_spike_analyzer=cost_spike_analyzer, mongo_repo=mongo)
