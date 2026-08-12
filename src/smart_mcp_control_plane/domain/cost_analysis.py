@@ -2,24 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
 
-def utc_now() -> datetime:
-    return datetime.now(datetime.timezone.utc)
-
-
-# ---------------------------------------------------------------------------
-# Cost period / decomposition building blocks
-# ---------------------------------------------------------------------------
-
-
 class ServiceCost(BaseModel):
-    """Cost for a single service within a period."""
-
     service_name: str
     amount: float
     previous_amount: float = 0.0
@@ -28,8 +17,6 @@ class ServiceCost(BaseModel):
 
 
 class RegionCost(BaseModel):
-    """Cost by AWS region."""
-
     region_name: str
     amount: float
     previous_amount: float = 0.0
@@ -38,8 +25,6 @@ class RegionCost(BaseModel):
 
 
 class UsageTypeCost(BaseModel):
-    """Cost by usage type dimension."""
-
     usage_type: str
     amount: float
     previous_amount: float = 0.0
@@ -47,8 +32,6 @@ class UsageTypeCost(BaseModel):
 
 
 class TagCost(BaseModel):
-    """Cost by tag key-value."""
-
     tag_key: str
     tag_value: str
     amount: float
@@ -57,8 +40,6 @@ class TagCost(BaseModel):
 
 
 class CostDecomposition(BaseModel):
-    """Multi-dimensional cost breakdown with deltas."""
-
     services: list[ServiceCost] = Field(default_factory=list)
     regions: list[RegionCost] = Field(default_factory=list)
     usage_types: list[UsageTypeCost] = Field(default_factory=list)
@@ -66,8 +47,6 @@ class CostDecomposition(BaseModel):
 
 
 class CostPeriod(BaseModel):
-    """A single time-bounded cost snapshot."""
-
     start_date: date
     end_date: date
     label: str
@@ -79,14 +58,7 @@ class CostPeriod(BaseModel):
     tags: list[TagCost] = Field(default_factory=list)
 
 
-# ---------------------------------------------------------------------------
-# Root-cause analysis
-# ---------------------------------------------------------------------------
-
-
 class ClaimEvidence(BaseModel):
-    """A single piece of evidence supporting a cost-spike claim."""
-
     description: str
     source: str = "cost_explorer"
     metric: str | None = None
@@ -94,8 +66,6 @@ class ClaimEvidence(BaseModel):
 
 
 class CostCause(BaseModel):
-    """A single root cause with Claim → Evidence format."""
-
     rank: int
     claim: str
     evidence: list[ClaimEvidence] = Field(default_factory=list)
@@ -108,8 +78,6 @@ class CostCause(BaseModel):
 
 
 class CostRecommendation(BaseModel):
-    """Actionable cost-saving recommendation."""
-
     description: str
     potential_savings: float = 0.0
     savings_pct: float | None = None
@@ -117,29 +85,18 @@ class CostRecommendation(BaseModel):
     category: str = "optimization"
 
 
-# ---------------------------------------------------------------------------
-# Request / Response
-# ---------------------------------------------------------------------------
-
-
 class CostSpikeAnalysisRequest(BaseModel):
-    """Input for a cost spike analysis."""
-
     workspace_id: str
     current_period_key: str = "last_7_days"
     comparison_period_keys: list[str] = Field(default_factory=lambda: ["last_30_days", "last_90_days"])
-    decomposition_dimensions: list[str] = Field(
-        default_factory=lambda: ["service", "region", "usage_type", "tag"]
-    )
+    decomposition_dimensions: list[str] = Field(default_factory=lambda: ["service", "region", "usage_type", "tag"])
     max_causes: int = Field(default=5, ge=1, le=10)
 
 
 class CostSpikeAnalysisResult(BaseModel):
-    """Complete cost spike analysis output."""
-
     id: str = Field(default_factory=lambda: str(uuid4()))
     workspace_id: str
-    created_at: datetime = Field(default_factory=utc_now)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     current_period: CostPeriod
     comparison_periods: list[CostPeriod] = Field(default_factory=list)
     total_delta: float
