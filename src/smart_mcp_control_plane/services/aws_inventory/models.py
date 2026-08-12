@@ -213,7 +213,20 @@ class SnapshotDiff(BaseModel):
 
     @classmethod
     def compute(cls, old: ResourceSnapshot, new: ResourceSnapshot) -> SnapshotDiff:
-        """Compute the diff between two snapshots."""
+        """Compute the diff between two snapshots.
+
+        Comparisons exclude transient timestamp fields (discovered_at, last_seen_at) 
+        to avoid false-positive modifications when two identical resources were 
+        instantiated at different times.
+        """
+        _EXCLUDE_FIELDS = {"discovered_at", "last_seen_at"}
+
+        def _content_dump(r: AwsResource) -> dict[str, Any]:
+            d = r.model_dump()
+            for field in _EXCLUDE_FIELDS:
+                d.pop(field, None)
+            return d
+
         added: dict[str, AwsResource] = {}
         removed: dict[str, AwsResource] = {}
         modified: dict[str, AwsResource] = {}
@@ -221,7 +234,7 @@ class SnapshotDiff(BaseModel):
         for rid, resource in new.resources.items():
             if rid not in old.resources:
                 added[rid] = resource
-            elif resource.model_dump() != old.resources[rid].model_dump():
+            elif _content_dump(resource) != _content_dump(old.resources[rid]):
                 modified[rid] = resource
 
         for rid, resource in old.resources.items():
